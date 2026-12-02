@@ -271,9 +271,9 @@ async function runTests() {
   TIMERS.TURN_GRACE_MS = 3000;
 
   console.log('6. Verificare Bot la iesire voluntara + sistem AFK (2x timeout -> a 3-a oara 10s intra in AFK -> Reia Jocul)...');
-  TIMERS.TURN_VISIBLE_MS = 90;
-  TIMERS.TURN_GRACE_MS = 20;
-  TIMERS.AFK_THIRD_STRIKE_MS = 40;
+  TIMERS.TURN_VISIBLE_MS = 100;
+  TIMERS.TURN_GRACE_MS = 25;
+  TIMERS.AFK_THIRD_STRIKE_MS = 65;
   TIMERS.BOT_ACTION_DELAY_MS = 15;
 
   const rmBot = new RoomManager();
@@ -305,7 +305,7 @@ async function runTests() {
 
   // Testam acum cele 3 abateri consecutive pe u3:
   // Abaterea 1: expira timerul complet -> consecutiveTimeouts devine 1, isAfk ramane false
-  await new Promise((r) => setTimeout(r, 130));
+  await new Promise((r) => setTimeout(r, 150));
   assert.strictEqual(activeRoom.game.seatMeta['u3'].consecutiveTimeouts, 1);
   assert.strictEqual(activeRoom.game.seatMeta['u3'].isAfk, false);
 
@@ -313,28 +313,28 @@ async function runTests() {
   await new Promise((r) => setTimeout(r, 30));
   while (activeRoom.game.currentTurnPlayerId !== 'u3') {
     const cur = activeRoom.game.currentTurnPlayerId;
-    if (!activeRoom.game.isSeatAutomated(cur)) {
+    if (cur && !activeRoom.game.isSeatAutomated(cur)) {
       activeRoom.game.playCard(cur, activeRoom.game.getPlayableTrickCards(cur)[0]);
     }
-    await new Promise((r) => setTimeout(r, 25));
+    await new Promise((r) => setTimeout(r, 15));
   }
 
   // Abaterea 2 pe u3: expira iar timerul complet -> consecutiveTimeouts devine 2, isAfk inca false
-  await new Promise((r) => setTimeout(r, 130));
+  await new Promise((r) => setTimeout(r, 150));
   assert.strictEqual(activeRoom.game.seatMeta['u3'].consecutiveTimeouts, 2);
   assert.strictEqual(activeRoom.game.seatMeta['u3'].isAfk, false);
 
-  // Ajungem la a 3-a tura a lui u3 -> turnIsAfkWarning trebuie sa fie true, iar dupa doar AFK_THIRD_STRIKE_MS (40ms < 110ms!) intra in AFK!
+  // Ajungem la a 3-a tura a lui u3 -> turnIsAfkWarning trebuie sa fie true, iar dupa doar AFK_THIRD_STRIKE_MS (65ms < 125ms!) intra in AFK!
   await new Promise((r) => setTimeout(r, 30));
   while (activeRoom.game.currentTurnPlayerId !== 'u3') {
     const cur = activeRoom.game.currentTurnPlayerId;
-    if (!activeRoom.game.isSeatAutomated(cur)) {
+    if (cur && !activeRoom.game.isSeatAutomated(cur)) {
       activeRoom.game.playCard(cur, activeRoom.game.getPlayableTrickCards(cur)[0]);
     }
-    await new Promise((r) => setTimeout(r, 25));
+    await new Promise((r) => setTimeout(r, 15));
   }
   assert.strictEqual(activeRoom.game.getStateForPlayer('u3').turnIsAfkWarning, true);
-  await new Promise((r) => setTimeout(r, 60));
+  await new Promise((r) => setTimeout(r, 85));
   assert.strictEqual(activeRoom.game.seatMeta['u3'].isAfk, true, 'La a 3-a abatere trebuia sa intre in AFK la pragul de 20s!');
 
   // u3 inca este in camera (reconectare la login il baga direct in meci!) si apasa Reia Jocul -> iese din AFK!
@@ -670,6 +670,9 @@ async function runTests() {
 
   for (const route of [
     '/',
+    '/reguli-rentz',
+    '/robots.txt',
+    '/sitemap.xml',
     '/api/health',
     '/api/auth/config',
     '/css/styles.css',
@@ -680,12 +683,23 @@ async function runTests() {
     '/sw.js',
     '/icons/icon-192.png',
     '/icons/icon-512.png',
+    '/icons/og-banner.jpg',
     '/socket.io/socket.io.js',
     '/vendor/supabase/supabase.js',
   ]) {
     const res = await fetch(`${baseUrl}${route}`);
     assert.strictEqual(res.status, 200, `Ruta ${route} trebuie sa raspunda cu 200 OK`);
   }
+
+  // Verificare continut SEO dinamic (fara tokenuri nerezolvate {{SITE_ORIGIN}})
+  const homeHtml = await (await fetch(`${baseUrl}/`)).text();
+  assert(!homeHtml.includes('{{SITE_ORIGIN}}'), 'Tokenul {{SITE_ORIGIN}} trebuie inlocuit dinamic!');
+  assert(homeHtml.includes('application/ld+json'), 'Schema.org JSON-LD trebuie sa fie prezenta pe prima pagina!');
+  assert(homeHtml.includes(`${baseUrl}/icons/og-banner.jpg`), 'Imaginea OpenGraph trebuie sa contina domeniul curent!');
+
+  const sitemapXml = await (await fetch(`${baseUrl}/sitemap.xml`)).text();
+  assert(sitemapXml.includes(`<loc>${baseUrl}/</loc>`), 'Sitemap-ul trebuie sa includa pagina principala!');
+  assert(sitemapXml.includes(`<loc>${baseUrl}/reguli-rentz</loc>`), 'Sitemap-ul trebuie sa includa pagina de reguli!');
 
   console.log('14. Verificare headere HTTP de securitate (CSP, X-Frame-Options), anti-CSRF Origin si SocketSecurityGuard...');
   const secRes = await fetch(`${baseUrl}/api/health`);

@@ -6,6 +6,7 @@ const express = require('express');
 const { Server } = require('socket.io');
 const { RoomManager } = require('./roomManager');
 const { saveCompletedMatch, getProfileStats } = require('./stats');
+const { registerSeoRoutes } = require('./seo');
 const {
   getClientIp,
   isOriginAllowed,
@@ -76,7 +77,13 @@ const statsReadLimiter = createHttpRateLimiter({
 
 app.use(securityHeadersMiddleware);
 app.use(express.json({ limit: '16kb' }));
-app.use(express.static(path.join(__dirname, '..', 'public')));
+registerSeoRoutes(app);
+app.use(
+  express.static(path.join(__dirname, '..', 'public'), {
+    index: false,
+    maxAge: '1h',
+  })
+);
 app.use(
   '/vendor/supabase',
   express.static(
