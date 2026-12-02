@@ -7,9 +7,17 @@ const { Server } = require('socket.io');
 const { RoomManager } = require('./roomManager');
 const { saveCompletedMatch, getProfileStats } = require('./stats');
 const {
+  getClientIp,
+  isOriginAllowed,
+  securityHeadersMiddleware,
+  createHttpRateLimiter,
+  SocketSecurityGuard,
+} = require('./security');
+const {
   SUPABASE_URL,
   SUPABASE_ANON_KEY,
   isAuthConfigured,
+  isServiceRoleConfigured,
   registerAccount,
   loginAccount,
   setDisplayName,
@@ -22,17 +30,63 @@ const {
 const PORT = process.env.PORT || 3000;
 
 const app = express();
-const server = http.createServer(app);
-const io = new Server(server);
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
 
-app.use(express.json());
+const server = http.createServer(app);
+const io = new Server(server, {
+  maxHttpBufferSize: 16 * 1024, // Max 16 KB pe pachet Socket.IO (anti-DoS)
+  allowRequest: (req, callback) => {
+    const allowed = isOriginAllowed(req.headers.origin, req.headers.host);
+    callback(allowed ? null : 'Origine neautorizată', allowed);
+  },
+});
+
+const socketGuard = new SocketSecurityGuard();
+
+const loginRateLimiter = createHttpRateLimiter({
+  windowMs: 60 * 1000,
+  max: 10,
+  message: 'Prea multe încercări de autentificare. Așteaptă un minut înainte să încerci din nou.',
+});
+
+const registerRateLimiter = createHttpRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  message: 'Prea multe conturi create de pe această conexiune. Încearcă din nou mai târziu.',
+});
+
+const forgotPasswordLimiter = createHttpRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 4,
+  message: 'Ai trimis deja mai multe cereri de resetare. Verifică emailul sau așteaptă 15 minute.',
+});
+
+const profileWriteLimiter = createHttpRateLimiter({
+  windowMs: 60 * 1000,
+  max: 20,
+  message: 'Prea multe modificări de profil într-un interval scurt.',
+});
+
+const statsReadLimiter = createHttpRateLimiter({
+  windowMs: 60 * 1000,
+  max: 30,
+  message: 'Prea multe interogări de statistici într-un minut.',
+});
+
+app.use(securityHeadersMiddleware);
+app.use(express.json({ limit: '16kb' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 app.use(
   '/vendor/supabase',
   express.static(
-    path.join(__dirname, '..', 'node_modules', '@supabase', 'supabase-js', 'dist', 'umd')
+    path.join(__dirname, '..', 'node_modules', '@supabase', 'supabase-js', distSubpath())
   )
 );
+
+function distSubpath() {
+  return path.join('dist', 'umd');
+}
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true });
@@ -42,19 +96,20 @@ app.get('/api/auth/config', (_req, res) => {
   res.json({
     ok: true,
     configured: isAuthConfigured(),
+    serviceRoleConfigured: isServiceRoleConfigured(),
     supabaseUrl: isAuthConfigured() ? SUPABASE_URL : '',
     supabaseAnonKey: isAuthConfigured() ? SUPABASE_ANON_KEY : '',
   });
 });
 
-app.post('/api/auth/register', async (req, res) => {
+app.post('/api/auth/register', registerRateLimiter, async (req, res) => {
   try {
-    const origin = `${req.protocol}://${req.get('host')}/`;
+    const safeOrigin = `${req.protocol}://${req.get('host')}/`;
     const result = await registerAccount({
       username: req.body?.username,
       email: req.body?.email,
       password: req.body?.password,
-      redirectTo: req.body?.redirectTo || origin,
+      redirectTo: safeOrigin,
     });
     res.status(result.ok ? 200 : 400).json(result);
   } catch (_err) {
@@ -62,7 +117,7 @@ app.post('/api/auth/register', async (req, res) => {
   }
 });
 
-app.post('/api/auth/login', async (req, res) => {
+app.post('/api/auth/login', loginRateLimiter, async (req, res) => {
   try {
     const result = await loginAccount({
       identifier: req.body?.identifier,
@@ -74,7 +129,7 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
-app.post('/api/auth/display-name', async (req, res) => {
+app.post('/api/auth/display-name', profileWriteLimiter, async (req, res) => {
   try {
     const authHeader = req.headers.authorization || '';
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
@@ -88,7 +143,7 @@ app.post('/api/auth/display-name', async (req, res) => {
   }
 });
 
-app.put('/api/auth/preferences', async (req, res) => {
+app.put('/api/auth/preferences', profileWriteLimiter, async (req, res) => {
   try {
     const authHeader = req.headers.authorization || '';
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
@@ -102,7 +157,7 @@ app.put('/api/auth/preferences', async (req, res) => {
   }
 });
 
-app.put('/api/auth/avatar', async (req, res) => {
+app.put('/api/auth/avatar', profileWriteLimiter, async (req, res) => {
   try {
     const authHeader = req.headers.authorization || '';
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
@@ -116,12 +171,12 @@ app.put('/api/auth/avatar', async (req, res) => {
   }
 });
 
-app.post('/api/auth/forgot-password', async (req, res) => {
+app.post('/api/auth/forgot-password', forgotPasswordLimiter, async (req, res) => {
   try {
-    const origin = `${req.protocol}://${req.get('host')}/`;
+    const safeOrigin = `${req.protocol}://${req.get('host')}/`;
     const result = await requestPasswordReset({
       identifier: req.body?.identifier,
-      redirectTo: req.body?.redirectTo || origin,
+      redirectTo: safeOrigin,
     });
     res.status(result.ok ? 200 : 400).json(result);
   } catch (_err) {
@@ -129,7 +184,7 @@ app.post('/api/auth/forgot-password', async (req, res) => {
   }
 });
 
-app.get('/api/stats/me', async (req, res) => {
+app.get('/api/stats/me', statsReadLimiter, async (req, res) => {
   try {
     const authHeader = req.headers.authorization || '';
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
@@ -202,11 +257,41 @@ function broadcastRoomState(roomCode, notice = null) {
   }
 }
 
+io.use((socket, next) => {
+  const clientIp = getClientIp(socket.handshake);
+  if (!socketGuard.tryRegisterConnection(clientIp)) {
+    return next(new Error('Prea multe conexiuni simultane de pe aceeași adresă IP.'));
+  }
+  socket.data.clientIp = clientIp;
+  return next();
+});
+
 io.on('connection', (socket) => {
   let playerId = null;
   let verifiedDisplayName = null;
   let verifiedAvatarUrl = null;
   let latestAccessToken = '';
+  const checkEventRate = socketGuard.createSocketEventLimiter();
+
+  // Protecție anti-flood pe pachetele Socket.IO
+  socket.use((packet, next) => {
+    const rate = checkEventRate();
+    if (rate.shouldDisconnect) {
+      socket.disconnect(true);
+      return;
+    }
+    if (!rate.allowed) {
+      const maybeAck = packet[packet.length - 1];
+      if (typeof maybeAck === 'function') {
+        maybeAck({
+          ok: false,
+          error: 'Prea multe acțiuni într-un interval scurt. Încetinește puțin ritmul!',
+        });
+      }
+      return;
+    }
+    next();
+  });
 
   socket.on('session:init', async (data = {}, ack) => {
     if (!isAuthConfigured()) {
@@ -317,6 +402,15 @@ io.on('connection', (socket) => {
     if (!playerId || !verifiedDisplayName) {
       if (typeof ack === 'function') {
         ack({ ok: false, error: 'Alege mai întâi numele tău de jucător.' });
+      }
+      return;
+    }
+    if (!socketGuard.canCreateRoom(playerId)) {
+      if (typeof ack === 'function') {
+        ack({
+          ok: false,
+          error: 'Ai creat prea multe camere într-un minut. Așteaptă câteva secunde!',
+        });
       }
       return;
     }
@@ -596,6 +690,9 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
+    if (socket.data?.clientIp) {
+      socketGuard.releaseConnection(socket.data.clientIp);
+    }
     if (playerId) {
       removeOnlineSocket(playerId, socket.id);
       broadcastOnlineCount();

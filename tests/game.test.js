@@ -687,6 +687,52 @@ async function runTests() {
     assert.strictEqual(res.status, 200, `Ruta ${route} trebuie sa raspunda cu 200 OK`);
   }
 
+  console.log('14. Verificare headere HTTP de securitate (CSP, X-Frame-Options), anti-CSRF Origin si SocketSecurityGuard...');
+  const secRes = await fetch(`${baseUrl}/api/health`);
+  assert(secRes.headers.get('content-security-policy')?.includes("script-src 'self'"), 'CSP trebuie sa fie activ!');
+  assert.strictEqual(secRes.headers.get('x-frame-options'), 'DENY');
+  assert.strictEqual(secRes.headers.get('x-content-type-options'), 'nosniff');
+  assert.strictEqual(secRes.headers.get('x-powered-by'), null, 'Headerul x-powered-by trebuie ascuns!');
+
+  // Cerere POST cross-origin de pe un site extern malitios trebuie blocata cu 403!
+  const csrfRes = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: 'https://evil-attacker-site.example',
+    },
+    body: JSON.stringify({ identifier: 'test', password: '123' }),
+  });
+  assert.strictEqual(csrfRes.status, 403, 'POST cross-origin neautorizat trebuie blocat cu 403!');
+
+  // Verificare unitara SocketSecurityGuard (limita IP, anti-flood pachete si limita creare camere)
+  const { SocketSecurityGuard } = require('../server/security');
+  const guard = new SocketSecurityGuard({
+    maxSocketsPerIp: 2,
+    eventWindowMs: 5000,
+    maxEventsPerWindow: 3,
+    disconnectThreshold: 5,
+    roomCreateWindowMs: 60000,
+    maxRoomCreatesPerWindow: 2,
+  });
+  assert.strictEqual(guard.tryRegisterConnection('1.2.3.4'), true);
+  assert.strictEqual(guard.tryRegisterConnection('1.2.3.4'), true);
+  assert.strictEqual(guard.tryRegisterConnection('1.2.3.4'), false, 'A 3-a conexiune peste prag trebuie respinsa!');
+  guard.releaseConnection('1.2.3.4');
+  assert.strictEqual(guard.tryRegisterConnection('1.2.3.4'), true);
+
+  const evLimiter = guard.createSocketEventLimiter();
+  assert.strictEqual(evLimiter().allowed, true);
+  assert.strictEqual(evLimiter().allowed, true);
+  assert.strictEqual(evLimiter().allowed, true);
+  assert.strictEqual(evLimiter().allowed, false, 'Flood-ul peste maxEventsPerWindow trebuie blocat!');
+  assert.strictEqual(evLimiter().shouldDisconnect, false);
+  assert.strictEqual(evLimiter().shouldDisconnect, true, 'La depasirea disconnectThreshold socketul abuziv este deconectat!');
+
+  assert.strictEqual(guard.canCreateRoom('u1'), true);
+  assert.strictEqual(guard.canCreateRoom('u1'), true);
+  assert.strictEqual(guard.canCreateRoom('u1'), false, 'Spam-ul la creare camere trebuie limitat!');
+
   io.close();
   await new Promise((resolve) => server.close(resolve));
 

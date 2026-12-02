@@ -2,6 +2,11 @@ const { createClient } = require('@supabase/supabase-js');
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').trim();
 const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY || '').trim();
+const SUPABASE_SERVICE_ROLE_KEY = (
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SUPABASE_SECRET_KEY ||
+  ''
+).trim();
 
 const NICKNAME_COOLDOWN_DAYS = 5;
 const NICKNAME_COOLDOWN_MS = NICKNAME_COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
@@ -14,9 +19,28 @@ function isAuthConfigured() {
   );
 }
 
+function isServiceRoleConfigured() {
+  return (
+    isAuthConfigured() &&
+    SUPABASE_SERVICE_ROLE_KEY.length > 20 &&
+    !SUPABASE_SERVICE_ROLE_KEY.includes('cheia-ta')
+  );
+}
+
 function createStatelessClient() {
   if (!isAuthConfigured()) return null;
   return createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
+}
+
+function createServiceClient() {
+  if (!isServiceRoleConfigured()) return null;
+  return createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
@@ -257,9 +281,20 @@ async function loginAccount({ identifier: rawIdentifier, password }) {
 
   let email = identifier.toLowerCase();
   if (!identifier.includes('@')) {
-    const { data: resolvedEmail, error: rpcErr } = await client.rpc('get_email_for_login', {
-      p_username: identifier,
-    });
+    const serviceClient = createServiceClient();
+    if (!serviceClient) {
+      return {
+        ok: false,
+        error:
+          'Autentifică-te folosind adresa ta de email (sau configurează SUPABASE_SERVICE_ROLE_KEY pe server pentru login cu username).',
+      };
+    }
+    const { data: resolvedEmail, error: rpcErr } = await serviceClient.rpc(
+      'get_email_for_login',
+      {
+        p_username: identifier,
+      }
+    );
     if (rpcErr) {
       return { ok: false, error: translateAuthError(rpcErr.message) };
     }
@@ -442,9 +477,20 @@ async function requestPasswordReset({ identifier: rawIdentifier, redirectTo }) {
 
   let email = identifier.toLowerCase();
   if (!identifier.includes('@')) {
-    const { data: resolvedEmail, error: rpcErr } = await client.rpc('get_email_for_login', {
-      p_username: identifier,
-    });
+    const serviceClient = createServiceClient();
+    if (!serviceClient) {
+      return {
+        ok: false,
+        error:
+          'Introdu direct adresa ta de email pentru resetarea parolei.',
+      };
+    }
+    const { data: resolvedEmail, error: rpcErr } = await serviceClient.rpc(
+      'get_email_for_login',
+      {
+        p_username: identifier,
+      }
+    );
     if (rpcErr) {
       return { ok: false, error: translateAuthError(rpcErr.message) };
     }
@@ -502,6 +548,8 @@ module.exports = {
   SUPABASE_ANON_KEY,
   NICKNAME_COOLDOWN_DAYS,
   isAuthConfigured,
+  isServiceRoleConfigured,
+  createServiceClient,
   registerAccount,
   loginAccount,
   setDisplayName,

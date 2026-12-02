@@ -15,12 +15,20 @@ create table if not exists public.profiles (
   display_name_changed_at timestamptz,
   avatar_url text,
   preferences jsonb not null default '{}'::jsonb,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint chk_profiles_avatar_url_safe check (
+    avatar_url is null
+    or (
+      char_length(avatar_url) <= 500
+      and avatar_url like 'https://%/storage/v1/object/public/avatars/' || id::text || '/%'
+    )
+  )
 );
 
 alter table public.profiles enable row level security;
 
--- Acordare acces pentru Data API (accesul la randuri ramane controlat strict de RLS)
+-- Acordare acces pentru Data API (accesul la randuri ramane controlat strict de RLS; DELETE este interzis)
+revoke delete on table public.profiles from public, anon, authenticated;
 grant usage on schema public to anon, authenticated;
 grant select on table public.profiles to anon, authenticated;
 grant insert on table public.profiles to authenticated;
@@ -117,8 +125,8 @@ begin
 end;
 $$;
 
-revoke all on function public.get_email_for_login(text) from public;
-grant execute on function public.get_email_for_login(text) to anon, authenticated;
+revoke all on function public.get_email_for_login(text) from public, anon, authenticated;
+grant execute on function public.get_email_for_login(text) to service_role;
 
 notify pgrst, 'reload schema';
 
@@ -160,10 +168,12 @@ create index if not exists idx_match_players_user_created on public.match_player
 alter table public.matches enable row level security;
 alter table public.match_players enable row level security;
 
-revoke all on table public.matches from public, anon;
-revoke all on table public.match_players from public, anon;
-grant select, insert on table public.matches to authenticated;
-grant select, insert on table public.match_players to authenticated;
+revoke all on table public.matches from public, anon, authenticated;
+revoke all on table public.match_players from public, anon, authenticated;
+grant select on table public.matches to authenticated;
+grant select on table public.match_players to authenticated;
+grant all on table public.matches to service_role;
+grant all on table public.match_players to service_role;
 
 drop policy if exists "Utilizatorii autentificati pot citi meciurile" on public.matches;
 create policy "Utilizatorii autentificati pot citi meciurile"
@@ -172,8 +182,8 @@ create policy "Utilizatorii autentificati pot citi meciurile"
 
 drop policy if exists "Participantii pot inregistra meciuri" on public.matches;
 create policy "Participantii pot inregistra meciuri"
-  on public.matches for insert to authenticated
-  with check ((select auth.uid()) is not null);
+  on public.matches for insert to service_role
+  with check (true);
 
 drop policy if exists "Utilizatorii autentificati pot citi participantii" on public.match_players;
 create policy "Utilizatorii autentificati pot citi participantii"
@@ -182,8 +192,8 @@ create policy "Utilizatorii autentificati pot citi participantii"
 
 drop policy if exists "Participantii pot inregistra rezultatele meciului" on public.match_players;
 create policy "Participantii pot inregistra rezultatele meciului"
-  on public.match_players for insert to authenticated
-  with check ((select auth.uid()) is not null);
+  on public.match_players for insert to service_role
+  with check (true);
 
 create or replace function public.record_completed_match(
   p_room_code text,
@@ -196,31 +206,27 @@ create or replace function public.record_completed_match(
 )
 returns uuid
 language plpgsql
-security invoker
+security definer
 set search_path = public
 as $$
 declare
-  v_caller uuid := (select auth.uid());
   v_match_id uuid;
   v_item jsonb;
 begin
-  if v_caller is null then
-    raise exception 'UNAUTHORIZED';
-  end if;
-
-  if not exists (
-    select 1
-    from jsonb_array_elements(p_players) as elem
-    where (elem->>'user_id')::uuid = v_caller
-  ) then
-    raise exception 'NOT_MATCH_PARTICIPANT';
+  if jsonb_typeof(p_players) <> 'array' or jsonb_array_length(p_players) < 3 or jsonb_array_length(p_players) > 6 then
+    raise exception 'INVALID_MATCH_PLAYERS';
   end if;
 
   insert into public.matches (
     room_code, num_players, total_rounds, winner_user_id, winner_name, won_by_zero
   )
   values (
-    p_room_code, p_num_players, p_total_rounds, p_winner_user_id, p_winner_name, coalesce(p_won_by_zero, false)
+    left(coalesce(p_room_code, ''), 12),
+    p_num_players,
+    p_total_rounds,
+    p_winner_user_id,
+    left(coalesce(p_winner_name, 'Jucător'), 32),
+    coalesce(p_won_by_zero, false)
   )
   returning id into v_match_id;
 
@@ -234,7 +240,7 @@ begin
     values (
       v_match_id,
       nullif(v_item->>'user_id', '')::uuid,
-      coalesce(v_item->>'display_name', 'Jucător'),
+      left(coalesce(v_item->>'display_name', 'Jucător'), 32),
       (v_item->>'place')::smallint,
       (v_item->>'final_score')::integer,
       coalesce((v_item->>'is_winner')::boolean, false),
@@ -251,8 +257,8 @@ begin
 end;
 $$;
 
-revoke all on function public.record_completed_match(text, smallint, smallint, uuid, text, boolean, jsonb) from public, anon;
-grant execute on function public.record_completed_match(text, smallint, smallint, uuid, text, boolean, jsonb) to authenticated;
+revoke all on function public.record_completed_match(text, smallint, smallint, uuid, text, boolean, jsonb) from public, anon, authenticated;
+grant execute on function public.record_completed_match(text, smallint, smallint, uuid, text, boolean, jsonb) to service_role;
 
 
 -- 6. Storage Bucket pentru Avatare de Profil (512 KB max, imagini publice, scriere strict pe folderul propriu user_id)

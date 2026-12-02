@@ -1,5 +1,11 @@
 const { createClient } = require('@supabase/supabase-js');
-const { SUPABASE_URL, SUPABASE_ANON_KEY, isAuthConfigured, verifyAccessToken } = require('./auth');
+const {
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY,
+  isAuthConfigured,
+  createServiceClient,
+  verifyAccessToken,
+} = require('./auth');
 
 function createAuthedClient(accessToken) {
   if (!isAuthConfigured() || !accessToken) return null;
@@ -25,17 +31,17 @@ function isValidUuid(str) {
 }
 
 /**
- * Salvează un meci finalizat în Supabase folosind sesiunea autentificată a unui jucător activ din cameră.
+ * Salvează un meci finalizat în Supabase EXCLUSIV prin cheia privată de server (service_role),
+ * astfel încât niciun utilizator să nu poată falsifica meciuri sau scoruri din browser.
  */
 async function saveCompletedMatch(room, summary) {
   if (!isAuthConfigured() || !room || !summary) return { ok: false, skipped: true };
 
-  // Căutăm un jucător uman cu token valid în cameră
-  const candidateTokens = room.players
-    .filter((p) => !p.isBot && typeof p.accessToken === 'string' && p.accessToken.length > 20)
-    .map((p) => p.accessToken);
-
-  if (candidateTokens.length === 0) {
+  const serviceClient = createServiceClient();
+  if (!serviceClient) {
+    console.warn(
+      'Meciul nu a putut fi salvat in clasament deoarece SUPABASE_SERVICE_ROLE_KEY nu este configurata pe server.'
+    );
     return { ok: false, skipped: true };
   }
 
@@ -55,26 +61,22 @@ async function saveCompletedMatch(room, summary) {
 
   const winnerUuid = isValidUuid(summary.winnerUserId) ? summary.winnerUserId : null;
 
-  for (const token of candidateTokens) {
-    const client = createAuthedClient(token);
-    if (!client) continue;
+  const { data, error } = await serviceClient.rpc('record_completed_match', {
+    p_room_code: room.code,
+    p_num_players: summary.numPlayers,
+    p_total_rounds: summary.totalRounds,
+    p_winner_user_id: winnerUuid,
+    p_winner_name: summary.winnerName,
+    p_won_by_zero: summary.wonByZero,
+    p_players: playersPayload,
+  });
 
-    const { data, error } = await client.rpc('record_completed_match', {
-      p_room_code: room.code,
-      p_num_players: summary.numPlayers,
-      p_total_rounds: summary.totalRounds,
-      p_winner_user_id: winnerUuid,
-      p_winner_name: summary.winnerName,
-      p_won_by_zero: summary.wonByZero,
-      p_players: playersPayload,
-    });
-
-    if (!error && data) {
-      return { ok: true, matchId: data };
-    }
+  if (error || !data) {
+    console.error('Eroare record_completed_match:', error?.message || error);
+    return { ok: false };
   }
 
-  return { ok: false };
+  return { ok: true, matchId: data };
 }
 
 /**

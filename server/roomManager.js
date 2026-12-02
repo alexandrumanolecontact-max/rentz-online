@@ -4,6 +4,8 @@ const { RentzGame } = require('./gameEngine');
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 6;
+const MAX_ACTIVE_ROOMS = 250;
+const STALE_LOBBY_TTL_MS = 45 * 60 * 1000; // 45 minute inactivitate în lobby
 
 class RoomManager {
   /**
@@ -88,6 +90,22 @@ class RoomManager {
     return this.rooms.get(code) || null;
   }
 
+  pruneStaleLobbies() {
+    const now = Date.now();
+    for (const [code, room] of this.rooms.entries()) {
+      if (
+        room.status === 'lobby' &&
+        now - (room.lastActivityAt || room.createdAt) > STALE_LOBBY_TTL_MS
+      ) {
+        for (const p of room.players) {
+          this.clearDisconnectTimer(p.id);
+          this.playerRoomMap.delete(p.id);
+        }
+        this.rooms.delete(code);
+      }
+    }
+  }
+
   createRoom(
     playerId,
     rawNickname,
@@ -104,8 +122,17 @@ class RoomManager {
     // Dacă jucătorul era într-o cameră anterioară, îl scoatem mai întâi
     this.leaveRoom(playerId);
 
+    this.pruneStaleLobbies();
+    if (this.rooms.size >= MAX_ACTIVE_ROOMS) {
+      return {
+        ok: false,
+        error: 'Sunt prea multe camere active pe server în acest moment. Încearcă o cameră publică existentă.',
+      };
+    }
+
     const normalized = this.normalizeRoomOptions(rawOptions, nickname);
     const code = this.generateInviteCode();
+    const now = Date.now();
     const room = {
       code,
       hostId: playerId,
@@ -127,7 +154,8 @@ class RoomManager {
         },
       ],
       game: null,
-      createdAt: Date.now(),
+      createdAt: now,
+      lastActivityAt: now,
     };
 
     this.rooms.set(code, room);
