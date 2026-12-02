@@ -426,6 +426,8 @@ body {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   padding: 16px 24px;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .brand-mini {
@@ -438,12 +440,70 @@ body {
 .user-pill {
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px 12px;
   font-size: 0.96rem;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.user-pill-identity {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.user-pill-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 180px;
+}
+
+.user-pill-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
 }
 
 .user-pill-label {
   color: var(--text-muted);
+}
+
+@media (max-width: 680px) {
+  .menu-header {
+    padding: 14px 16px;
+    gap: 10px;
+  }
+
+  .user-pill {
+    width: 100%;
+    justify-content: space-between;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .user-pill-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .user-pill-actions #btn-open-profile-stats {
+    grid-column: 1 / -1;
+  }
+
+  .user-pill-actions .btn {
+    width: 100%;
+    text-align: center;
+    justify-content: center;
+  }
 }
 
 .menu-grid {

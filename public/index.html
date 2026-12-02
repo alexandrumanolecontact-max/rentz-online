@@ -272,16 +272,22 @@
           <span class="suit-red">♥</span> RENTZ
         </div>
         <div class="user-pill">
-          <span id="header-user-avatar" class="header-avatar-wrap"></span>
-          <span class="user-pill-label">Jucător:</span>
-          <strong id="display-nickname">Jucător</strong>
-          <button id="btn-open-profile-stats" type="button" class="btn btn-sm btn-outline">
-            📊 Profil &amp; Statistici
-          </button>
-          <button id="btn-open-account-settings" type="button" class="btn btn-sm btn-ghost">
-            ⚙️ Setări Cont
-          </button>
-          <button id="btn-logout" type="button" class="btn-link">Deconectare</button>
+          <div class="user-pill-identity">
+            <span id="header-user-avatar" class="header-avatar-wrap"></span>
+            <span class="user-pill-label">Jucător:</span>
+            <strong id="display-nickname" class="user-pill-name">Jucător</strong>
+          </div>
+          <div class="user-pill-actions">
+            <button id="btn-open-profile-stats" type="button" class="btn btn-sm btn-outline">
+              📊 Profil &amp; Statistici
+            </button>
+            <button id="btn-open-account-settings" type="button" class="btn btn-sm btn-ghost">
+              ⚙️ Setări Cont
+            </button>
+            <button id="btn-logout" type="button" class="btn btn-sm btn-danger-ghost">
+              Deconectare
+            </button>
+          </div>
         </div>
       </header>
 
