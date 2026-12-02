@@ -371,7 +371,9 @@ async function runTests() {
   assert.strictEqual(selGame.scoreMultiplier, 2, 'Multiplicatorul trebuie sa fie 2 (la dublu)!');
   assert(selGame.currentSubgame !== null, 'Un sub-joc random din cele disponibile trebuie sa fi fost ales!');
   assert(
-    selGame.phase === 'playing_tricks' || selGame.phase === 'playing_rentz',
+    selGame.phase === 'playing_tricks' ||
+      selGame.phase === 'playing_rentz' ||
+      selGame.phase === 'checking_rentz_refusal',
     'Runda trebuie sa fi inceput automat!'
   );
   selGame.destroy();
@@ -593,7 +595,74 @@ async function runTests() {
   assert.strictEqual(gameViewAfter.standings.find((p) => p.id === 'u1').avatarUrl, av1Updated);
   avRoom.game.destroy();
 
-  console.log('12. Verificare server Express + Socket.IO si fisiere frontend...');
+  console.log('12. Verificare Camere Publice vs Private, setari lobby (maxPlayers, allowBlind, Scurt 5 jocuri, timer custom, Kick)...');
+  const rmPub = new RoomManager();
+  // Camera privata nu apare in lista publica
+  rmPub.createRoom('priv1', 'Andrei', 'sp1', '', null, { isPublic: false });
+  assert.strictEqual(rmPub.getPublicRoomsList().length, 0, 'Camerele private NU trebuie sa apara in lista publica!');
+
+  // Camera publica custom: max 4 jucatori, requireFullRoom=true, 15s Blitz, Doar Pe Vazute, Meci Scurt (5 jocuri)
+  const pubCreate = rmPub.createRoom('pub1', 'Vlad', 'spub1', '', null, {
+    isPublic: true,
+    roomName: 'Meci Rapid de Seara',
+    maxPlayers: 4,
+    requireFullRoom: true,
+    turnSeconds: 15,
+    allowBlind: false,
+    gamePreset: 'short',
+  });
+  assert.strictEqual(pubCreate.ok, true);
+  const pubList1 = rmPub.getPublicRoomsList();
+  assert.strictEqual(pubList1.length, 1);
+  assert.strictEqual(pubList1[0].roomName, 'Meci Rapid de Seara');
+  assert.strictEqual(pubList1[0].maxPlayers, 4);
+  assert.strictEqual(pubList1[0].minPlayers, 4, 'Cu requireFullRoom=true, minPlayers devine egal cu maxPlayers (4)!');
+
+  const pubCode = pubList1[0].code;
+  rmPub.joinRoom('pub2', 'Ioana', pubCode, 'spub2');
+  rmPub.joinRoom('pub3', 'Dan', pubCode, 'spub3');
+
+  // La 3/4 jucatori cu requireFullRoom=true, NU se poate da Ready inca!
+  assert.strictEqual(rmPub.toggleReady('pub1').ok, false);
+
+  // Quick join gaseste camera publica deschisa (3/4 jucatori)
+  assert.strictEqual(rmPub.findQuickJoinPublicRoom().code, pubCode);
+
+  // Host da kick lui pub3, apoi intra pub4 si pub5 (iar al 5-lea e respins fiindca maxPlayers = 4!)
+  const kickRes = rmPub.kickPlayer('pub1', 'pub3');
+  assert.strictEqual(kickRes.ok, true);
+  assert.strictEqual(rmPub.getRoomByPlayer('pub3'), null);
+
+  rmPub.joinRoom('pub3b', 'Matei', pubCode, 'spub3b');
+  rmPub.joinRoom('pub4', 'Sorin', pubCode, 'spub4');
+  assert.strictEqual(rmPub.joinRoom('pub5', 'Extra', pubCode, 'spub5').ok, false, 'Al 5-lea jucator trebuie respins la maxPlayers=4!');
+  assert.strictEqual(rmPub.findQuickJoinPublicRoom(), null, 'Camera plina 4/4 nu mai apare la Quick Join!');
+
+  // Toti cei 4 dau Ready -> incepe meciul (camera dispare din lista de lobby-uri publice deschise)
+  rmPub.toggleReady('pub1');
+  rmPub.toggleReady('pub2');
+  rmPub.toggleReady('pub3b');
+  const startPub = rmPub.toggleReady('pub4');
+  assert.strictEqual(startPub.started, true);
+  assert.strictEqual(rmPub.getPublicRoomsList().length, 0, 'Dupa inceperea meciului camera iese din lista de lobby-uri publice!');
+
+  const pubGame = rmPub.rooms.get(pubCode).game;
+  const pubState = pubGame.getStateForPlayer('pub1');
+  assert.strictEqual(pubState.phase, 'choosing_subgame', 'Cu allowBlind=false se sare direct la alegerea sub-jocului Pe Vazute!');
+  assert.strictEqual(pubState.isBlind, false);
+  assert.strictEqual(pubState.cardsRevealed, true);
+  assert.strictEqual(pubState.subgamesCatalog.length, 5, 'Meciul Scurt contine cele 5 sub-jocuri principale!');
+  assert.strictEqual(pubState.totalRounds, 20, '4 jucatori x 5 jocuri = 20 runde!');
+  assert.strictEqual(pubState.turnTotalMs, 15000, 'Timerul pe mutare trebuie sa fie 15s (15000ms)!');
+
+  // Testam si comutarea vizibilitatii Privat -> Public din lobby
+  const privRoom = rmPub.getRoomByPlayer('priv1');
+  assert.strictEqual(rmPub.updateRoomSettings('priv1', { isPublic: true }).ok, true);
+  assert.strictEqual(privRoom.isPublic, true);
+  assert.strictEqual(rmPub.getPublicRoomsList().length, 1);
+  pubGame.destroy();
+
+  console.log('13. Verificare server Express + Socket.IO si fisiere frontend...');
   const { server, io } = require('../server/index');
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const port = server.address().port;

@@ -43,11 +43,21 @@ const state = {
   user: null, // { id, username, email, preferences }
   accessToken: '',
   room: null,
+  publicRooms: [],
+  menuMode: 'public',
+  publicDraft: {
+    maxPlayers: 4,
+    requireFullRoom: false,
+    turnSeconds: 30,
+    allowBlind: true,
+    gamePreset: 'full',
+  },
   authConfigured: true,
   inPasswordRecovery: false,
   turnDeadlinePerf: null,
   turnTotalMs: 30000,
   turnIsAfkWarning: false,
+  afkStopSecond: 20,
   prefs: loadLocalPrefs(),
   selectedCardId: null,
   lastNotifiedTurnKey: '',
@@ -116,13 +126,32 @@ const btnSubmitReset = document.getElementById('btn-submit-reset');
 const headerUserAvatar = document.getElementById('header-user-avatar');
 const displayNickname = document.getElementById('display-nickname');
 const btnLogout = document.getElementById('btn-logout');
+const tabMenuPublic = document.getElementById('tab-menu-public');
+const tabMenuPrivate = document.getElementById('tab-menu-private');
+const publicRoomsCountPill = document.getElementById('public-rooms-count-pill');
+const menuPublicView = document.getElementById('menu-public-view');
+const menuPrivateView = document.getElementById('menu-private-view');
+const publicRoomsListEl = document.getElementById('public-rooms-list');
+const btnQuickJoinPublic = document.getElementById('btn-quick-join-public');
+const btnOpenCreatePublic = document.getElementById('btn-open-create-public');
+const modalCreatePublicRoom = document.getElementById('modal-create-public-room');
+const formCreatePublicRoom = document.getElementById('form-create-public-room');
+const inputPublicRoomName = document.getElementById('public-room-name');
+const cfgRequireFullWrap = document.getElementById('cfg-require-full-wrap');
+const btnSubmitCreatePublic = document.getElementById('btn-submit-create-public');
+
 const btnCreateRoom = document.getElementById('btn-create-room');
 const formJoinRoom = document.getElementById('form-join-room');
 const inputRoomCode = document.getElementById('input-room-code');
 
 const btnLeaveLobby = document.getElementById('btn-leave-lobby');
+const lobbyVisibilityBadge = document.getElementById('lobby-visibility-badge');
+const btnToggleRoomVisibility = document.getElementById('btn-toggle-room-visibility');
 const lobbyCountBadge = document.getElementById('lobby-count-badge');
+const lobbyRoomTitle = document.getElementById('lobby-room-title');
+const lobbyRulesStrip = document.getElementById('lobby-rules-strip');
 const lobbyRoomCode = document.getElementById('lobby-room-code');
+const lobbyInviteHint = document.getElementById('lobby-invite-hint');
 const btnCopyCode = document.getElementById('btn-copy-code');
 const lobbyPlayersGrid = document.getElementById('lobby-players-grid');
 const lobbyStatusMsg = document.getElementById('lobby-status-msg');
@@ -323,6 +352,9 @@ function emitSessionInit() {
     }
 
     syncMenuHeader();
+    if (Array.isArray(res.publicRooms)) {
+      renderPublicRoomsList(res.publicRooms);
+    }
 
     if (res.reconnected && res.room) {
       handleRoomState(res.room);
@@ -340,6 +372,18 @@ socket.on('connect', () => {
 
 socket.on('room:state', (roomPayload) => {
   handleRoomState(roomPayload);
+});
+
+socket.on('rooms:public_list', (rooms) => {
+  renderPublicRoomsList(rooms);
+});
+
+socket.on('room:kicked', (payload) => {
+  state.room = null;
+  stopTurnTicker();
+  syncMenuHeader();
+  showScreen('menu');
+  showToast(payload?.message || 'Ai fost scos din lobby.', true);
 });
 
 function handleRoomState(room) {
@@ -374,6 +418,7 @@ function syncTurnTimerFromGame(g) {
     state.turnDeadlinePerf = performance.now() + g.turnRemainingMs;
     state.turnTotalMs = g.turnTotalMs;
     state.turnIsAfkWarning = Boolean(g.turnIsAfkWarning);
+    state.afkStopSecond = typeof g.afkStopSecond === 'number' ? g.afkStopSecond : 20;
     if (!turnTickerInterval) {
       turnTickerInterval = setInterval(updateLiveTurnTimerDOM, 200);
     }
@@ -388,13 +433,16 @@ function getTurnTimerSnapshot() {
   const secs = Math.ceil(remMs / 1000);
   const displaySecs = remMs <= 50 ? 0 : secs;
   const pct = Math.max(0, Math.min(100, (remMs / (state.turnTotalMs || 30000)) * 100));
+  const stopSec = state.afkStopSecond ?? 20;
   let tone = '';
   if (state.turnIsAfkWarning) {
-    tone = displaySecs <= 23 ? 'urgent' : 'warn';
+    tone = displaySecs <= stopSec + 3 ? 'urgent' : 'warn';
   } else {
     tone = displaySecs <= 5 ? 'urgent' : displaySecs <= 10 ? 'warn' : '';
   }
-  const label = state.turnIsAfkWarning ? `⏱ ${displaySecs}s (AFK la 20s)` : `⏱ ${displaySecs}s`;
+  const label = state.turnIsAfkWarning
+    ? `⏱ ${displaySecs}s (AFK la ${stopSec}s)`
+    : `⏱ ${displaySecs}s`;
   return { displaySecs, pct, tone, label };
 }
 
@@ -639,11 +687,229 @@ formResetPassword.addEventListener('submit', async (e) => {
 
 btnLogout.addEventListener('click', performLogout);
 
-/* ==================== ECRAN 2: MENIU CAMERE ==================== */
+/* ==================== ECRAN 2: MENIU CAMERE (PUBLIC & PRIVAT) ==================== */
+
+function switchMenuMode(mode) {
+  state.menuMode = mode === 'private' ? 'private' : 'public';
+  const isPub = state.menuMode === 'public';
+  tabMenuPublic?.classList.toggle('active', isPub);
+  tabMenuPrivate?.classList.toggle('active', !isPub);
+  menuPublicView?.classList.toggle('hidden', !isPub);
+  menuPrivateView?.classList.toggle('hidden', isPub);
+
+  if (isPub && socket.connected) {
+    socket.emit('rooms:list_public', {}, (res) => {
+      if (res?.ok && Array.isArray(res.rooms)) {
+        renderPublicRoomsList(res.rooms);
+      }
+    });
+  }
+}
+
+tabMenuPublic?.addEventListener('click', () => switchMenuMode('public'));
+tabMenuPrivate?.addEventListener('click', () => switchMenuMode('private'));
+
+function buildRoomRulesChipsHtml(settings = {}, minPlayers = 3, maxPlayers = 6) {
+  const playersLabel =
+    minPlayers === maxPlayers
+      ? `👥 Fix ${maxPlayers} jucători`
+      : `👥 ${minPlayers}–${maxPlayers} jucători`;
+  const turnSec = settings.turnSeconds || 30;
+  const turnIcon = turnSec <= 15 ? '⚡' : turnSec <= 20 ? '🏃' : turnSec >= 45 ? '☕' : '⏱️';
+  const blindLabel =
+    settings.allowBlind !== false ? '🔥 Nevăzute ×2 Permis' : '👁️ Doar Pe Văzute (×1)';
+  const presetLabel =
+    settings.gamePreset === 'short' ? '⚡ Scurt (5 jocuri)' : '🃏 Complet (9 jocuri)';
+
+  return `
+    <span class="room-rule-chip accent">${escapeHtml(playersLabel)}</span>
+    <span class="room-rule-chip">${turnIcon} ${turnSec}s / mutare</span>
+    <span class="room-rule-chip">${escapeHtml(blindLabel)}</span>
+    <span class="room-rule-chip">${escapeHtml(presetLabel)}</span>
+  `;
+}
+
+function joinRoomByCode(code) {
+  socket.emit('room:join', { code }, (res) => {
+    if (!res || !res.ok) {
+      showToast(res?.error || 'Nu s-a putut intra în cameră.', true);
+      return;
+    }
+    inputRoomCode.value = '';
+    handleRoomState(res.room);
+  });
+}
+
+function renderPublicRoomsList(rooms) {
+  state.publicRooms = Array.isArray(rooms) ? rooms : [];
+  if (publicRoomsCountPill) {
+    publicRoomsCountPill.textContent = String(state.publicRooms.length);
+  }
+  if (!publicRoomsListEl) return;
+
+  if (state.publicRooms.length === 0) {
+    publicRoomsListEl.innerHTML = `
+      <div class="public-empty-state">
+        <div class="public-empty-icon">🃏</div>
+        <strong>Nicio cameră publică deschisă momentan</strong>
+        <p>Fii primul care deschide o masă publică — ceilalți jucători online o vor vedea instant aici!</p>
+      </div>
+    `;
+    return;
+  }
+
+  publicRoomsListEl.innerHTML = state.publicRooms
+    .map((r) => {
+      const avatarsHtml = (r.players || [])
+        .map((p) => renderAvatarHtml(p.nickname, p.avatarUrl, 'xs'))
+        .join('');
+      const joinBtnHtml = r.isFull
+        ? `<button type="button" class="btn btn-ghost btn-sm" disabled>Masă plină</button>`
+        : `<button type="button" class="btn btn-primary btn-sm js-join-public-btn" data-code="${escapeHtml(
+            r.code
+          )}">Intră în Lobby →</button>`;
+
+      return `
+        <article class="public-room-card">
+          <div class="public-room-main">
+            <div class="public-room-top">
+              <span class="public-room-title">${escapeHtml(r.roomName)}</span>
+              <span class="public-room-host">
+                Gazdă: ${renderAvatarHtml(r.hostNickname, r.hostAvatarUrl, 'xxs')}
+                <strong>${escapeHtml(r.hostNickname)}</strong>
+              </span>
+            </div>
+            <div class="public-room-tags">
+              ${buildRoomRulesChipsHtml(r.settings, r.minPlayers, r.maxPlayers)}
+            </div>
+          </div>
+          <div class="public-room-right">
+            <div class="public-room-seats">
+              <div class="public-avatars-stack">${avatarsHtml}</div>
+              <span class="public-seats-count">${r.playerCount} / ${r.maxPlayers} jucători</span>
+            </div>
+            ${joinBtnHtml}
+          </div>
+        </article>
+      `;
+    })
+    .join('');
+
+  publicRoomsListEl.querySelectorAll('.js-join-public-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const code = btn.getAttribute('data-code');
+      if (code) joinRoomByCode(code);
+    });
+  });
+}
+
+function syncPublicDraftModalUI() {
+  const d = state.publicDraft;
+  const bindGroup = (id, curVal) => {
+    document.querySelectorAll(`#${id} .cfg-pill-btn`).forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-val') === String(curVal));
+    });
+  };
+  bindGroup('cfg-max-players', d.maxPlayers);
+  bindGroup('cfg-require-full', d.requireFullRoom);
+  bindGroup('cfg-turn-seconds', d.turnSeconds);
+  bindGroup('cfg-allow-blind', d.allowBlind);
+  bindGroup('cfg-game-preset', d.gamePreset);
+
+  if (cfgRequireFullWrap) {
+    cfgRequireFullWrap.classList.toggle('hidden', d.maxPlayers <= 3);
+  }
+}
+
+function initPublicConfiguratorPills() {
+  document.querySelectorAll('#cfg-max-players .cfg-pill-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.publicDraft.maxPlayers = Number(btn.getAttribute('data-val')) || 4;
+      if (state.publicDraft.maxPlayers <= 3) {
+        state.publicDraft.requireFullRoom = false;
+      }
+      syncPublicDraftModalUI();
+    });
+  });
+
+  document.querySelectorAll('#cfg-require-full .cfg-pill-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.publicDraft.requireFullRoom = btn.getAttribute('data-val') === 'true';
+      syncPublicDraftModalUI();
+    });
+  });
+
+  document.querySelectorAll('#cfg-turn-seconds .cfg-pill-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.publicDraft.turnSeconds = Number(btn.getAttribute('data-val')) || 30;
+      syncPublicDraftModalUI();
+    });
+  });
+
+  document.querySelectorAll('#cfg-allow-blind .cfg-pill-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.publicDraft.allowBlind = btn.getAttribute('data-val') !== 'false';
+      syncPublicDraftModalUI();
+    });
+  });
+
+  document.querySelectorAll('#cfg-game-preset .cfg-pill-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.publicDraft.gamePreset = btn.getAttribute('data-val') === 'short' ? 'short' : 'full';
+      syncPublicDraftModalUI();
+    });
+  });
+}
+
+initPublicConfiguratorPills();
+
+btnOpenCreatePublic?.addEventListener('click', () => {
+  if (inputPublicRoomName) {
+    inputPublicRoomName.value = '';
+    inputPublicRoomName.placeholder = `Masa lui ${state.user?.displayName || 'Jucător'}`;
+  }
+  syncPublicDraftModalUI();
+  modalCreatePublicRoom?.classList.remove('hidden');
+});
+
+formCreatePublicRoom?.addEventListener('submit', (e) => {
+  e.preventDefault();
+  btnSubmitCreatePublic.disabled = true;
+  const options = {
+    isPublic: true,
+    roomName: inputPublicRoomName?.value.trim() || '',
+    maxPlayers: state.publicDraft.maxPlayers,
+    requireFullRoom: state.publicDraft.maxPlayers > 3 ? state.publicDraft.requireFullRoom : false,
+    turnSeconds: state.publicDraft.turnSeconds,
+    allowBlind: state.publicDraft.allowBlind,
+    gamePreset: state.publicDraft.gamePreset,
+  };
+  socket.emit('room:create', { options }, (res) => {
+    btnSubmitCreatePublic.disabled = false;
+    if (!res || !res.ok) {
+      showToast(res?.error || 'Nu s-a putut crea lobby-ul public.', true);
+      return;
+    }
+    modalCreatePublicRoom?.classList.add('hidden');
+    handleRoomState(res.room);
+  });
+});
+
+btnQuickJoinPublic?.addEventListener('click', () => {
+  btnQuickJoinPublic.disabled = true;
+  socket.emit('room:quick_join', {}, (res) => {
+    btnQuickJoinPublic.disabled = false;
+    if (!res || !res.ok) {
+      showToast(res?.error || 'Nu există momentan camere publice deschise.', true);
+      return;
+    }
+    handleRoomState(res.room);
+  });
+});
 
 btnCreateRoom.addEventListener('click', () => {
   btnCreateRoom.disabled = true;
-  socket.emit('room:create', {}, (res) => {
+  socket.emit('room:create', { options: { isPublic: false } }, (res) => {
     btnCreateRoom.disabled = false;
     if (!res || !res.ok) {
       showToast(res?.error || 'Nu s-a putut crea camera.', true);
@@ -664,17 +930,26 @@ formJoinRoom.addEventListener('submit', (e) => {
     showToast('Introdu codul de invitație!', true);
     return;
   }
-  socket.emit('room:join', { code }, (res) => {
-    if (!res || !res.ok) {
-      showToast(res?.error || 'Nu s-a putut intra în cameră.', true);
-      return;
-    }
-    inputRoomCode.value = '';
-    handleRoomState(res.room);
-  });
+  joinRoomByCode(code);
 });
 
 /* ==================== ECRAN 3: LOBBY ==================== */
+
+btnToggleRoomVisibility?.addEventListener('click', () => {
+  if (!state.room) return;
+  const nextPublic = !state.room.isPublic;
+  socket.emit('room:update_settings', { updates: { isPublic: nextPublic } }, (res) => {
+    if (!res || !res.ok) {
+      showToast(res?.error || 'Nu s-a putut schimba vizibilitatea camerei.', true);
+      return;
+    }
+    showToast(
+      nextPublic
+        ? 'Camera este acum PUBLICĂ și apare în lista tuturor jucătorilor!'
+        : 'Camera este acum PRIVATĂ (acces doar cu cod de invitație).'
+    );
+  });
+});
 
 btnCopyCode.addEventListener('click', async () => {
   if (!state.room) return;
@@ -707,8 +982,38 @@ btnToggleReady.addEventListener('click', () => {
 
 function renderLobby(room) {
   const myId = state.user?.id;
+  const amIHost = room.hostId === myId;
+
   lobbyRoomCode.textContent = room.code;
-  lobbyCountBadge.textContent = `Jucători: ${room.players.length} / ${room.maxPlayers} (minim ${room.minPlayers})`;
+  if (lobbyRoomTitle) {
+    lobbyRoomTitle.textContent = room.roomName || 'Masa de Joc';
+  }
+  if (lobbyRulesStrip) {
+    lobbyRulesStrip.innerHTML = buildRoomRulesChipsHtml(
+      room.settings || {},
+      room.minPlayers,
+      room.maxPlayers
+    );
+  }
+  if (lobbyVisibilityBadge) {
+    lobbyVisibilityBadge.textContent = room.isPublic ? '🌐 Cameră Publică' : '🔒 Cameră Privată';
+    lobbyVisibilityBadge.classList.toggle('is-public', Boolean(room.isPublic));
+  }
+  if (btnToggleRoomVisibility) {
+    btnToggleRoomVisibility.classList.toggle('hidden', !amIHost);
+    btnToggleRoomVisibility.textContent = room.isPublic ? '🔒 Fă Privată' : '🌐 Fă Publică';
+  }
+  if (lobbyInviteHint) {
+    lobbyInviteHint.textContent = room.isPublic
+      ? 'Această masă apare live în lista de Camere Publice — poți trimite și codul direct prietenilor.'
+      : 'Cameră privată — trimite acest cod doar prietenilor ca să intre în lobby.';
+  }
+
+  const countSuffix =
+    room.minPlayers === room.maxPlayers
+      ? `(fix ${room.maxPlayers})`
+      : `(minim ${room.minPlayers})`;
+  lobbyCountBadge.textContent = `Jucători: ${room.players.length} / ${room.maxPlayers} ${countSuffix}`;
 
   lobbyPlayersGrid.innerHTML = '';
   for (let i = 0; i < room.maxPlayers; i++) {
@@ -718,15 +1023,24 @@ function renderLobby(room) {
     if (p) {
       seat.className = `lobby-seat${p.ready ? ' ready' : ''}`;
       const isMe = p.id === myId;
+      const kickBtnHtml =
+        amIHost && !isMe
+          ? `<button type="button" class="btn-kick-seat js-kick-player" data-player-id="${escapeHtml(
+              p.id
+            )}" title="Elimină din lobby">✕</button>`
+          : '';
       seat.innerHTML = `
         <div class="seat-user">
           ${renderAvatarHtml(p.nickname, p.avatarUrl, 'md')}
           <span class="seat-name">${escapeHtml(p.nickname)}${isMe ? ' (Tu)' : ''}</span>
           ${p.isHost ? '<span class="tag-badge">Host</span>' : ''}
         </div>
-        <span class="ready-pill ${p.ready ? 'is-ready' : 'not-ready'}">
-          ${p.ready ? '✓ Ready' : 'În așteptare'}
-        </span>
+        <div class="lobby-seat-actions">
+          <span class="ready-pill ${p.ready ? 'is-ready' : 'not-ready'}">
+            ${p.ready ? '✓ Ready' : 'În așteptare'}
+          </span>
+          ${kickBtnHtml}
+        </div>
       `;
     } else {
       seat.className = 'lobby-seat empty';
@@ -738,14 +1052,30 @@ function renderLobby(room) {
     lobbyPlayersGrid.appendChild(seat);
   }
 
+  lobbyPlayersGrid.querySelectorAll('.js-kick-player').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const targetPlayerId = btn.getAttribute('data-player-id');
+      if (!targetPlayerId) return;
+      socket.emit('room:kick', { targetPlayerId }, (res) => {
+        if (res && !res.ok) {
+          showToast(res.error || 'Nu s-a putut elimina jucătorul.', true);
+        }
+      });
+    });
+  });
+
   const me = room.players.find((p) => p.id === myId);
   const readyCount = room.players.filter((p) => p.ready).length;
 
   if (!room.canReady) {
     const needed = room.minPlayers - room.players.length;
+    const minMaxHint =
+      room.minPlayers === room.maxPlayers
+        ? `masă de fix ${room.maxPlayers} jucători`
+        : `minim ${room.minPlayers}, maxim ${room.maxPlayers}`;
     lobbyStatusMsg.textContent = `Mai trebuie cel puțin ${needed} ${
       needed === 1 ? 'jucător' : 'jucători'
-    } în lobby pentru a activa butonul Ready (minim ${room.minPlayers}, maxim ${room.maxPlayers}).`;
+    } în lobby pentru a activa butonul Ready (${minMaxHint}).`;
     btnToggleReady.disabled = true;
     btnToggleReady.classList.remove('is-ready');
     btnToggleReady.textContent = 'Sunt Gata (Ready)';
@@ -1569,8 +1899,14 @@ document.querySelectorAll('[data-close-modal]').forEach((btn) => {
   });
 });
 
-[modalScores, modalRules, modalAccountSettings, modalProfileStats].forEach((backdrop) => {
-  backdrop.addEventListener('click', (e) => {
+[
+  modalScores,
+  modalRules,
+  modalAccountSettings,
+  modalProfileStats,
+  modalCreatePublicRoom,
+].forEach((backdrop) => {
+  backdrop?.addEventListener('click', (e) => {
     if (e.target === backdrop) backdrop.classList.add('hidden');
   });
 });

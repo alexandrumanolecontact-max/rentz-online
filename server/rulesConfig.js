@@ -196,6 +196,16 @@ const TIMERS = {
   BOT_ACTION_DELAY_MS: 400,   // Mutare rapidă a botului (suficient cât să se vadă cartea pusă pe masă)
 };
 
+const ALLOWED_TURN_SECONDS = [15, 20, 30, 45];
+
+const SHORT_PRESET_SUBGAME_IDS = [
+  'king_of_hearts',
+  'totals_minus',
+  'ten_of_clubs',
+  'totals_plus',
+  'rentz',
+];
+
 module.exports = {
   MIN_PLAYERS,
   MAX_PLAYERS,
@@ -208,4 +218,6 @@ module.exports = {
   RENTZ_RULES,
   SUBGAMES,
   TIMERS,
+  ALLOWED_TURN_SECONDS,
+  SHORT_PRESET_SUBGAME_IDS,
 };

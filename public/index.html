@@ -285,22 +285,58 @@
         </div>
       </header>
 
-      <div class="menu-grid">
-        <!-- Opțiunea 1: Create Room -->
+      <div class="menu-mode-tabs" role="tablist">
+        <button type="button" id="tab-menu-public" class="menu-mode-tab active">
+          🌐 Camere Publice <span id="public-rooms-count-pill" class="tab-count-pill">0</span>
+        </button>
+        <button type="button" id="tab-menu-private" class="menu-mode-tab">
+          🔒 Meciuri Private (Cod)
+        </button>
+      </div>
+
+      <!-- VIEW 1: Camere Publice (vizibile pentru toți jucătorii) -->
+      <section id="menu-public-view" class="public-hub-section">
+        <div class="public-hub-header">
+          <div class="public-hub-intro">
+            <h2>🌐 Lobby-uri Publice Deschise</h2>
+            <p>Intră direct la o masă deschisă sau creează un lobby public cu numărul de jucători și regulile dorite.</p>
+          </div>
+          <div class="public-hub-actions">
+            <button id="btn-quick-join-public" type="button" class="btn btn-secondary">
+              ⚡ Joc Rapid
+            </button>
+            <button id="btn-open-create-public" type="button" class="btn btn-primary">
+              + Creează Lobby Public
+            </button>
+          </div>
+        </div>
+
+        <div id="public-rooms-list" class="public-rooms-list">
+          <div class="public-empty-state">
+            <div class="public-empty-icon">🃏</div>
+            <strong>Nicio cameră publică deschisă momentan</strong>
+            <p>Fii primul care deschide o masă publică — ceilalți jucători online o vor vedea instant aici!</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: Meciuri Private (Create Room / Join Room prin cod de invitație) -->
+      <div id="menu-private-view" class="menu-grid hidden">
+        <!-- Opțiunea 1: Create Room Privat -->
         <section class="action-panel">
-          <div class="panel-icon">✦</div>
-          <h2>Create Room</h2>
-          <p>Creează o cameră nouă (3–6 jucători), intră în lobby și trimite codul de invitație prietenilor.</p>
+          <div class="panel-icon">🔒</div>
+          <h2>Create Private Room</h2>
+          <p>Creează o cameră privată (3–6 jucători), intră în lobby și trimite codul de invitație doar prietenilor tăi.</p>
           <button id="btn-create-room" type="button" class="btn btn-primary btn-lg">
-            Creează Cameră
+            Creează Cameră Privată
           </button>
         </section>
 
-        <!-- Opțiunea 2: Join Room -->
+        <!-- Opțiunea 2: Join Room cu Cod -->
         <section class="action-panel">
           <div class="panel-icon">⇥</div>
-          <h2>Join Room</h2>
-          <p>Ai primit un cod de invitație? Introdu codul mai jos pentru a intra direct în lobby.</p>
+          <h2>Join Room (Cod)</h2>
+          <p>Ai primit un cod de invitație de la un prieten? Introdu codul mai jos pentru a intra direct în lobby.</p>
           <form id="form-join-room" class="join-form" autocomplete="off">
             <input
               id="input-room-code"
@@ -326,10 +362,18 @@
         <button id="btn-leave-lobby" type="button" class="btn btn-ghost">
           ← Ieși din cameră
         </button>
-        <div id="lobby-count-badge" class="count-badge">Jucători: 1 / 6 (minim 3)</div>
+        <div class="lobby-topbar-right">
+          <span id="lobby-visibility-badge" class="visibility-badge">🔒 Privată</span>
+          <button id="btn-toggle-room-visibility" type="button" class="btn btn-sm btn-ghost hidden">
+            🌐 Fă Publică
+          </button>
+          <div id="lobby-count-badge" class="count-badge">Jucători: 1 / 6 (minim 3)</div>
+        </div>
       </header>
 
       <section class="invite-box">
+        <div id="lobby-room-title" class="lobby-room-title">Masa de Joc</div>
+        <div id="lobby-rules-strip" class="lobby-rules-strip"></div>
         <span class="invite-label">COD DE INVITAȚIE CAMERĂ</span>
         <div class="invite-code-row">
           <span id="lobby-room-code" class="invite-code">------</span>
@@ -337,7 +381,7 @@
             Copiază codul
           </button>
         </div>
-        <p class="invite-hint">Trimite acest cod celorlalți jucători ca să intre în lobby.</p>
+        <p id="lobby-invite-hint" class="invite-hint">Trimite acest cod celorlalți jucători ca să intre în lobby.</p>
       </section>
 
       <section class="seats-section">
@@ -754,6 +798,120 @@
             <span>Etalare pe culori de la cartea de mijloc (Q în 3p, J în 4p, 10 în 5p, 9 în 6p). Locul 1: <strong>+400 pct</strong>, Locul 2: <strong>+200 pct</strong>, Locul 3: <strong>+100 pct</strong>. Asul oferă încă o mutare, iar cea mai mică carte sare următorul jucător. Dacă un jucător are <strong>5+ capete în 3 jucători</strong> (sau <strong>4+ capete în 4–6 jucători</strong>), poate refuza mâna: <em>Pe Nevăzute</em> se reîmpart cărțile și rămâne Rentz ×2, iar <em>Pe Văzute</em> se reîmpart cărțile și alegătorul poate schimba jocul.</span>
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Creare Lobby Public Personalizat -->
+  <div id="modal-create-public-room" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3>🌐 Creează Lobby Public</h3>
+        <button type="button" class="btn-close" data-close-modal="modal-create-public-room">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="form-create-public-room" class="public-config-form" autocomplete="off">
+          <div class="field-group">
+            <label for="public-room-name" class="field-label">Titlul camerei (opțional)</label>
+            <input
+              id="public-room-name"
+              type="text"
+              class="text-input"
+              maxlength="28"
+              placeholder="Ex: Meci de seară, Joc rapid..."
+            />
+          </div>
+
+          <div class="field-group">
+            <span class="field-label">Număr maxim de jucători</span>
+            <div class="config-pills-grid cols-4" id="cfg-max-players">
+              <button type="button" class="cfg-pill-btn" data-val="3">
+                <strong>3 Jucători</strong>
+                <span>Pachet 9–A</span>
+              </button>
+              <button type="button" class="cfg-pill-btn active" data-val="4">
+                <strong>4 Jucători</strong>
+                <span>Clasic (7–A)</span>
+              </button>
+              <button type="button" class="cfg-pill-btn" data-val="5">
+                <strong>5 Jucători</strong>
+                <span>Pachet 5–A</span>
+              </button>
+              <button type="button" class="cfg-pill-btn" data-val="6">
+                <strong>6 Jucători</strong>
+                <span>Masă mare (3–A)</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="field-group" id="cfg-require-full-wrap">
+            <span class="field-label">Condiție de pornire a meciului</span>
+            <div class="config-pills-grid cols-2" id="cfg-require-full">
+              <button type="button" class="cfg-pill-btn active" data-val="false">
+                <strong>Flexibil (minim 3)</strong>
+                <span>Poate începe de la 3+ jucători când toți dau Ready</span>
+              </button>
+              <button type="button" class="cfg-pill-btn" data-val="true">
+                <strong>Doar la masă plină</strong>
+                <span>Butonul Ready se activează doar când toate locurile sunt ocupate</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <span class="field-label">Timp pe mutare</span>
+            <div class="config-pills-grid cols-4" id="cfg-turn-seconds">
+              <button type="button" class="cfg-pill-btn" data-val="15">
+                <strong>⚡ 15s</strong>
+                <span>Blitz</span>
+              </button>
+              <button type="button" class="cfg-pill-btn" data-val="20">
+                <strong>🏃 20s</strong>
+                <span>Rapid</span>
+              </button>
+              <button type="button" class="cfg-pill-btn active" data-val="30">
+                <strong>⏱️ 30s</strong>
+                <span>Standard</span>
+              </button>
+              <button type="button" class="cfg-pill-btn" data-val="45">
+                <strong>☕ 45s</strong>
+                <span>Relaxat</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <span class="field-label">Modul „Pe Nevăzute (×2)”</span>
+            <div class="config-pills-grid cols-2" id="cfg-allow-blind">
+              <button type="button" class="cfg-pill-btn active" data-val="true">
+                <strong>🔥 Permis (×1 sau ×2)</strong>
+                <span>Jucătorul la rând poate alege Pe Văzute sau Pe Nevăzute la dublu</span>
+              </button>
+              <button type="button" class="cfg-pill-btn" data-val="false">
+                <strong>👁️ Doar Pe Văzute (×1)</strong>
+                <span>Fără dublare la noroc — toate jocurile se aleg cu cărțile în mână</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <span class="field-label">Durata partidei (set sub-jocuri)</span>
+            <div class="config-pills-grid cols-2" id="cfg-game-preset">
+              <button type="button" class="cfg-pill-btn active" data-val="full">
+                <strong>🃏 Meci Complet (9 jocuri / jucător)</strong>
+                <span>Toate cele 9 sub-jocuri clasice Rentz</span>
+              </button>
+              <button type="button" class="cfg-pill-btn" data-val="short">
+                <strong>⚡ Meci Scurt (5 jocuri / jucător)</strong>
+                <span>Doar jocurile mari: K♥, 10♣, Totale −, Totale + și Rentz</span>
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" id="btn-submit-create-public" class="btn btn-primary btn-lg">
+            🌐 Deschide Lobby-ul Public
+          </button>
+        </form>
       </div>
     </div>
   </div>

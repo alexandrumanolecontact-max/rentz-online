@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { MIN_PLAYERS, MAX_PLAYERS, TIMERS } = require('./rulesConfig');
+const { MIN_PLAYERS, MAX_PLAYERS, TIMERS, ALLOWED_TURN_SECONDS } = require('./rulesConfig');
 const { RentzGame } = require('./gameEngine');
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -9,12 +9,13 @@ class RoomManager {
   /**
    * @param {(roomCode: string) => void} onRoomUpdated Callback apelat când o cameră se modifică (inclusiv din timere asincrone)
    */
-  constructor(onRoomUpdated, onMatchCompleted) {
+  constructor(onRoomUpdated, onMatchCompleted, onPublicRoomsChanged) {
     this.rooms = new Map(); // code -> room
     this.playerRoomMap = new Map(); // playerId -> roomCode
     this.disconnectTimers = new Map(); // playerId -> Timeout
     this.onRoomUpdated = onRoomUpdated || (() => {});
     this.onMatchCompleted = onMatchCompleted || (() => {});
+    this.onPublicRoomsChanged = onPublicRoomsChanged || (() => {});
   }
 
   generateInviteCode() {
@@ -33,6 +34,46 @@ class RoomManager {
     return raw.trim().replace(/\s+/g, ' ').slice(0, 18);
   }
 
+  sanitizeRoomName(raw, hostNickname = 'Jucător') {
+    if (typeof raw === 'string') {
+      const cleaned = raw.trim().replace(/\s+/g, ' ').slice(0, 28);
+      if (cleaned.length >= 2) return cleaned;
+    }
+    return `Masa lui ${hostNickname}`;
+  }
+
+  normalizeRoomOptions(rawOptions = {}, hostNickname = 'Jucător') {
+    const opts = rawOptions && typeof rawOptions === 'object' ? rawOptions : {};
+    const isPublic = Boolean(opts.isPublic);
+
+    let maxPlayers = Number(opts.maxPlayers);
+    if (!Number.isInteger(maxPlayers) || maxPlayers < MIN_PLAYERS || maxPlayers > MAX_PLAYERS) {
+      maxPlayers = isPublic ? 4 : MAX_PLAYERS;
+    }
+
+    const requireFullRoom = Boolean(opts.requireFullRoom) && maxPlayers > MIN_PLAYERS;
+    const minPlayers = requireFullRoom ? maxPlayers : MIN_PLAYERS;
+
+    const rawTurn = Number(opts.turnSeconds);
+    const turnSeconds = ALLOWED_TURN_SECONDS.includes(rawTurn) ? rawTurn : 30;
+    const allowBlind = opts.allowBlind !== false;
+    const gamePreset = opts.gamePreset === 'short' ? 'short' : 'full';
+    const roomName = this.sanitizeRoomName(opts.roomName, hostNickname);
+
+    return {
+      isPublic,
+      roomName,
+      minPlayers,
+      maxPlayers,
+      settings: {
+        turnSeconds,
+        allowBlind,
+        gamePreset,
+        requireFullRoom,
+      },
+    };
+  }
+
   clearDisconnectTimer(playerId) {
     const timer = this.disconnectTimers.get(playerId);
     if (timer) {
@@ -47,7 +88,14 @@ class RoomManager {
     return this.rooms.get(code) || null;
   }
 
-  createRoom(playerId, rawNickname, socketId, accessToken = '', avatarUrl = null) {
+  createRoom(
+    playerId,
+    rawNickname,
+    socketId,
+    accessToken = '',
+    avatarUrl = null,
+    rawOptions = {}
+  ) {
     const nickname = this.sanitizeNickname(rawNickname);
     if (nickname.length < 2) {
       return { ok: false, error: 'Nickname-ul trebuie să aibă cel puțin 2 caractere.' };
@@ -56,13 +104,17 @@ class RoomManager {
     // Dacă jucătorul era într-o cameră anterioară, îl scoatem mai întâi
     this.leaveRoom(playerId);
 
+    const normalized = this.normalizeRoomOptions(rawOptions, nickname);
     const code = this.generateInviteCode();
     const room = {
       code,
       hostId: playerId,
+      isPublic: normalized.isPublic,
+      roomName: normalized.roomName,
       status: 'lobby', // 'lobby' | 'in_game'
-      minPlayers: MIN_PLAYERS,
-      maxPlayers: MAX_PLAYERS,
+      minPlayers: normalized.minPlayers,
+      maxPlayers: normalized.maxPlayers,
+      settings: normalized.settings,
       players: [
         {
           id: playerId,
@@ -214,6 +266,118 @@ class RoomManager {
     return { ok: true, room, started: room.status === 'in_game' };
   }
 
+  updateRoomSettings(hostId, updates = {}) {
+    const room = this.getRoomByPlayer(hostId);
+    if (!room) {
+      return { ok: false, error: 'Nu te afli în nicio cameră.' };
+    }
+    if (room.status !== 'lobby') {
+      return { ok: false, error: 'Setările camerei pot fi modificate doar în lobby.' };
+    }
+    if (room.hostId !== hostId) {
+      return { ok: false, error: 'Doar Host-ul poate modifica setările camerei.' };
+    }
+
+    const host = room.players.find((p) => p.id === hostId);
+    let rulesChanged = false;
+
+    if (updates.isPublic !== undefined) {
+      room.isPublic = Boolean(updates.isPublic);
+    }
+    if (typeof updates.roomName === 'string') {
+      room.roomName = this.sanitizeRoomName(updates.roomName, host?.nickname || 'Jucător');
+    }
+    if (updates.maxPlayers !== undefined) {
+      const nextMax = Number(updates.maxPlayers);
+      if (Number.isInteger(nextMax) && nextMax >= MIN_PLAYERS && nextMax <= MAX_PLAYERS) {
+        if (nextMax < room.players.length) {
+          return {
+            ok: false,
+            error: `Sunt deja ${room.players.length} jucători în lobby — nu poți seta limita sub ${room.players.length}.`,
+          };
+        }
+        if (room.maxPlayers !== nextMax) {
+          room.maxPlayers = nextMax;
+          rulesChanged = true;
+        }
+      }
+    }
+    if (updates.requireFullRoom !== undefined) {
+      const nextReq = Boolean(updates.requireFullRoom) && room.maxPlayers > MIN_PLAYERS;
+      if (room.settings.requireFullRoom !== nextReq) {
+        room.settings.requireFullRoom = nextReq;
+        rulesChanged = true;
+      }
+    }
+    room.minPlayers = room.settings.requireFullRoom ? room.maxPlayers : MIN_PLAYERS;
+
+    if (updates.turnSeconds !== undefined) {
+      const nextTurn = Number(updates.turnSeconds);
+      if (ALLOWED_TURN_SECONDS.includes(nextTurn) && room.settings.turnSeconds !== nextTurn) {
+        room.settings.turnSeconds = nextTurn;
+        rulesChanged = true;
+      }
+    }
+    if (updates.allowBlind !== undefined) {
+      const nextBlind = Boolean(updates.allowBlind);
+      if (room.settings.allowBlind !== nextBlind) {
+        room.settings.allowBlind = nextBlind;
+        rulesChanged = true;
+      }
+    }
+    if (updates.gamePreset !== undefined) {
+      const nextPreset = updates.gamePreset === 'short' ? 'short' : 'full';
+      if (room.settings.gamePreset !== nextPreset) {
+        room.settings.gamePreset = nextPreset;
+        rulesChanged = true;
+      }
+    }
+
+    if (rulesChanged) {
+      for (const p of room.players) {
+        p.ready = false;
+      }
+    }
+
+    return { ok: true, room };
+  }
+
+  kickPlayer(hostId, targetPlayerId) {
+    const room = this.getRoomByPlayer(hostId);
+    if (!room) {
+      return { ok: false, error: 'Camera nu a fost găsită.' };
+    }
+    if (room.status !== 'lobby') {
+      return { ok: false, error: 'Jucătorii pot fi scoși doar cât timp camera este în lobby.' };
+    }
+    if (room.hostId !== hostId) {
+      return { ok: false, error: 'Doar Host-ul poate scoate jucători din lobby.' };
+    }
+    if (!targetPlayerId || targetPlayerId === hostId) {
+      return { ok: false, error: 'Acțiune invalidă.' };
+    }
+
+    const target = room.players.find((p) => p.id === targetPlayerId);
+    if (!target) {
+      return { ok: false, error: 'Jucătorul nu mai este în lobby.' };
+    }
+
+    this.clearDisconnectTimer(targetPlayerId);
+    this.playerRoomMap.delete(targetPlayerId);
+    room.players = room.players.filter((p) => p.id !== targetPlayerId);
+
+    for (const p of room.players) {
+      p.ready = false;
+    }
+
+    return {
+      ok: true,
+      room,
+      kickedSocketId: target.socketId,
+      kickedNickname: target.nickname,
+    };
+  }
+
   startGame(room) {
     room.status = 'in_game';
     if (room.game) {
@@ -226,7 +390,8 @@ class RoomManager {
       },
       (matchSummary) => {
         this.onMatchCompleted(room, matchSummary);
-      }
+      },
+      room.settings || {}
     );
   }
 
@@ -344,9 +509,13 @@ class RoomManager {
           const currentRoom = this.getRoomByPlayer(player.id);
           const currentPlayer = currentRoom?.players.find((p) => p.id === player.id);
           if (currentRoom && currentRoom.status === 'lobby' && currentPlayer && !currentPlayer.connected) {
+            const wasPublic = Boolean(currentRoom.isPublic);
             const res = this.leaveRoom(player.id);
             if (res && !res.deleted) {
               this.onRoomUpdated(code);
+            }
+            if (wasPublic) {
+              this.onPublicRoomsChanged();
             }
           }
         }, TIMERS.LOBBY_DISCONNECT_GRACE_MS);
@@ -375,6 +544,56 @@ class RoomManager {
     return null;
   }
 
+  getPublicRoomsList() {
+    const list = [];
+    for (const room of this.rooms.values()) {
+      if (!room.isPublic || room.status !== 'lobby') continue;
+      const host = room.players.find((p) => p.id === room.hostId) || room.players[0];
+      list.push({
+        code: room.code,
+        roomName: room.roomName || `Masa lui ${host?.nickname || 'Host'}`,
+        hostId: room.hostId,
+        hostNickname: host?.nickname || 'Host',
+        hostAvatarUrl: host?.avatarUrl || null,
+        playerCount: room.players.length,
+        minPlayers: room.minPlayers,
+        maxPlayers: room.maxPlayers,
+        isFull: room.players.length >= room.maxPlayers,
+        players: room.players.map((p) => ({
+          nickname: p.nickname,
+          avatarUrl: p.avatarUrl || null,
+          ready: p.ready,
+        })),
+        settings: { ...(room.settings || {}) },
+        createdAt: room.createdAt,
+      });
+    }
+
+    list.sort((a, b) => {
+      if (a.isFull !== b.isFull) return a.isFull ? 1 : -1;
+      return b.createdAt - a.createdAt;
+    });
+
+    return list;
+  }
+
+  findQuickJoinPublicRoom() {
+    const candidates = [];
+    for (const room of this.rooms.values()) {
+      if (room.isPublic && room.status === 'lobby' && room.players.length < room.maxPlayers) {
+        candidates.push(room);
+      }
+    }
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => {
+      if (b.players.length !== a.players.length) {
+        return b.players.length - a.players.length;
+      }
+      return b.createdAt - a.createdAt;
+    });
+    return candidates[0];
+  }
+
   serializeRoomForPlayer(room, viewerId) {
     const connectionMap = {};
     for (const p of room.players) {
@@ -384,9 +603,18 @@ class RoomManager {
     return {
       code: room.code,
       hostId: room.hostId,
+      isPublic: Boolean(room.isPublic),
+      roomName: room.roomName || 'Cameră Rentz',
       status: room.status,
       minPlayers: room.minPlayers,
       maxPlayers: room.maxPlayers,
+      settings: {
+        turnSeconds: 30,
+        allowBlind: true,
+        gamePreset: 'full',
+        requireFullRoom: false,
+        ...(room.settings || {}),
+      },
       canReady:
         room.status === 'lobby' &&
         room.players.length >= room.minPlayers &&

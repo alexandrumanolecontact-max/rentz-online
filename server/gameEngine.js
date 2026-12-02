@@ -7,6 +7,8 @@ const {
   RENTZ_RULES,
   SUBGAMES,
   TIMERS,
+  ALLOWED_TURN_SECONDS,
+  SHORT_PRESET_SUBGAME_IDS,
 } = require('./rulesConfig');
 const { createDeck, shuffleDeck, sortHand } = require('./deck');
 
@@ -15,7 +17,7 @@ class RentzGame {
    * @param {Array<{id: string, nickname: string}>} players
    * @param {() => void} onStateChange Callback apelat când starea jocului se modifică asincron (ex. după finalizarea levatei)
    */
-  constructor(players, onStateChange, onGameOver) {
+  constructor(players, onStateChange, onGameOver, options = {}) {
     this.players = players.map((p, idx) => ({
       id: p.id,
       nickname: p.nickname,
@@ -27,10 +29,22 @@ class RentzGame {
     this.onGameOver = onGameOver || (() => {});
     this.matchRecorded = false;
 
+    const rawTurnSec = Number(options?.turnSeconds);
+    this.customTurnMs =
+      ALLOWED_TURN_SECONDS.includes(rawTurnSec) && rawTurnSec !== 30
+        ? rawTurnSec * 1000
+        : null;
+    this.allowBlind = options?.allowBlind !== false;
+    this.gamePreset = options?.gamePreset === 'short' ? 'short' : 'full';
+    this.subgamesList =
+      this.gamePreset === 'short'
+        ? SUBGAMES.filter((s) => SHORT_PRESET_SUBGAME_IDS.includes(s.id))
+        : SUBGAMES;
+
     this.minRank = RENTZ_RULES.getMinRank(this.numPlayers);
     this.centerRank = RENTZ_RULES.getCenterRank(this.numPlayers);
     this.minCapeteForRefusal = RENTZ_RULES.getMinCapeteForRefusal(this.numPlayers);
-    this.totalRounds = this.numPlayers * SUBGAMES.length;
+    this.totalRounds = this.numPlayers * this.subgamesList.length;
     this.roundNumber = 0;
 
     this.scores = {};
@@ -42,7 +56,7 @@ class RentzGame {
     this.tenOfClubsTakenCount = {};
     for (const p of this.players) {
       this.scores[p.id] = 0;
-      this.availableSubgames[p.id] = SUBGAMES.map((s) => s.id);
+      this.availableSubgames[p.id] = this.subgamesList.map((s) => s.id);
       this.seatMeta[p.id] = {
         isBot: Boolean(p.isBot),
         isAfk: false,
@@ -273,6 +287,17 @@ class RentzGame {
     }
   }
 
+  getTurnVisibleMs() {
+    return this.customTurnMs ?? TIMERS.TURN_VISIBLE_MS;
+  }
+
+  getAfkThirdStrikeMs() {
+    if (this.customTurnMs) {
+      return Math.min(TIMERS.AFK_THIRD_STRIKE_MS, Math.floor(this.customTurnMs / 2));
+    }
+    return TIMERS.AFK_THIRD_STRIKE_MS;
+  }
+
   armSelectionTimer() {
     this.clearTurnTimer();
     this.clearBotTimer();
@@ -294,8 +319,8 @@ class RentzGame {
     this.turnStartedAt = Date.now();
     this.turnIsAfkWarning = isThirdStrike;
     const totalTimeoutMs = isThirdStrike
-      ? TIMERS.AFK_THIRD_STRIKE_MS
-      : TIMERS.TURN_VISIBLE_MS + TIMERS.TURN_GRACE_MS;
+      ? this.getAfkThirdStrikeMs()
+      : this.getTurnVisibleMs() + TIMERS.TURN_GRACE_MS;
 
     this.turnTimer = setTimeout(() => {
       this.turnTimer = null;
@@ -321,8 +346,8 @@ class RentzGame {
     const avail = this.availableSubgames[chooserId] || [];
     if (avail.length === 0) return;
 
-    // Dacă mai era un singur joc disponibil, nu se dublează niciodată (rămâne ×1), altfel se forțează PE NEVĂZUTE (×2)
-    const canDouble = avail.length > 1;
+    // Dacă mai era un singur joc disponibil sau masa e Doar Pe Văzute, rămâne ×1; altfel se forțează PE NEVĂZUTE (×2)
+    const canDouble = this.allowBlind && avail.length > 1;
     this.isBlind = canDouble;
     this.scoreMultiplier = canDouble ? 2 : 1;
     this.phase = 'choosing_subgame';
@@ -332,7 +357,8 @@ class RentzGame {
     const res = this.chooseSubgame(chooserId, randomSubId, { automated: true });
     if (res.ok) {
       const afkNote = meta.isAfk ? ' (intrat în AFK)' : '';
-      this.statusBanner = `⏱️ Timpul de alegere a expirat${afkNote} — ${chooser.nickname} joacă automat PE NEVĂZUTE (×2): ${this.currentSubgame.name}!`;
+      const modeNote = canDouble ? 'PE NEVĂZUTE (×2)' : 'Pe Văzute (×1)';
+      this.statusBanner = `⏱️ Timpul de alegere a expirat${afkNote} — ${chooser.nickname} joacă automat ${modeNote}: ${this.currentSubgame.name}!`;
       this.onStateChange();
     }
   }
@@ -358,8 +384,8 @@ class RentzGame {
     this.turnStartedAt = Date.now();
     this.turnIsAfkWarning = isThirdStrike;
     const totalTimeoutMs = isThirdStrike
-      ? TIMERS.AFK_THIRD_STRIKE_MS
-      : TIMERS.TURN_VISIBLE_MS + TIMERS.TURN_GRACE_MS;
+      ? this.getAfkThirdStrikeMs()
+      : this.getTurnVisibleMs() + TIMERS.TURN_GRACE_MS;
 
     this.turnTimer = setTimeout(() => {
       this.turnTimer = null;
@@ -516,6 +542,17 @@ class RentzGame {
       return;
     }
 
+    // Dacă masa este configurată „Doar Pe Văzute (×1)”, sărim peste pasul Pe Nevăzute
+    if (!this.allowBlind) {
+      this.isBlind = false;
+      this.scoreMultiplier = 1;
+      this.cardsRevealed = true;
+      this.phase = 'choosing_subgame';
+      this.statusBanner = `${chooser.nickname} își privește cărțile și alege sub-jocul (Pe Văzute ×1)...`;
+      this.armSelectionTimer();
+      return;
+    }
+
     this.phase = 'deciding_blind';
     this.statusBanner = `${chooser.nickname} alege modul rundei: Pe Văzute (×1) sau Pe Nevăzute (×2)...`;
     this.armSelectionTimer();
@@ -534,7 +571,7 @@ class RentzGame {
 
     const chooser = this.getPlayerById(playerId);
     const availCount = (this.availableSubgames[playerId] || []).length;
-    this.isBlind = availCount > 1 ? Boolean(blind) : false;
+    this.isBlind = this.allowBlind && availCount > 1 ? Boolean(blind) : false;
     this.scoreMultiplier = this.isBlind ? 2 : 1;
     this.cardsRevealed = !this.isBlind;
     this.phase = 'choosing_subgame';
@@ -568,7 +605,7 @@ class RentzGame {
       return { ok: false, error: 'Acest sub-joc a fost deja jucat de tine sau nu este valid.' };
     }
 
-    const subgame = SUBGAMES.find((s) => s.id === subgameId);
+    const subgame = this.subgamesList.find((s) => s.id === subgameId);
     if (!subgame) {
       return { ok: false, error: 'Sub-joc inexistent.' };
     }
@@ -674,8 +711,8 @@ class RentzGame {
     this.turnStartedAt = Date.now();
     this.turnIsAfkWarning = isThirdStrike;
     const totalTimeoutMs = isThirdStrike
-      ? TIMERS.AFK_THIRD_STRIKE_MS
-      : TIMERS.TURN_VISIBLE_MS + TIMERS.TURN_GRACE_MS;
+      ? this.getAfkThirdStrikeMs()
+      : this.getTurnVisibleMs() + TIMERS.TURN_GRACE_MS;
 
     const targetId = this.currentTurnPlayerId;
     this.turnTimer = setTimeout(() => {
@@ -1388,8 +1425,9 @@ class RentzGame {
       Boolean(this.currentTurnPlayerId) &&
       Boolean(this.turnStartedAt);
 
+    const visibleMs = this.getTurnVisibleMs();
     const turnRemainingMs = hasActiveTurnTimer
-      ? Math.max(0, TIMERS.TURN_VISIBLE_MS - (Date.now() - this.turnStartedAt))
+      ? Math.max(0, visibleMs - (Date.now() - this.turnStartedAt))
       : null;
 
     return {
@@ -1403,15 +1441,16 @@ class RentzGame {
       leadPlayerId: this.leadPlayerId,
       currentTurnPlayerId: this.currentTurnPlayerId,
       turnRemainingMs,
-      turnTotalMs: hasActiveTurnTimer ? TIMERS.TURN_VISIBLE_MS : null,
+      turnTotalMs: hasActiveTurnTimer ? visibleMs : null,
       turnIsAfkWarning: hasActiveTurnTimer ? this.turnIsAfkWarning : false,
+      afkStopSecond: Math.max(0, Math.round((visibleMs - this.getAfkThirdStrikeMs()) / 1000)),
       trickNumber: this.trickNumber,
       trickWinnerId: this.trickWinnerId,
       lastTrickPoints: this.lastTrickPoints,
       lastTrickBreakdown: this.lastTrickBreakdown,
       statusBanner: this.statusBanner,
       currentSubgame: this.currentSubgame,
-      subgamesCatalog: SUBGAMES,
+      subgamesCatalog: this.subgamesList,
       minRank: this.minRank,
       minRankLabel: RANK_LABELS[this.minRank],
       centerRank: this.centerRank,

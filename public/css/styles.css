@@ -2095,3 +2095,369 @@ body[data-table-theme='noir'] .playing-card.card-back {
 .rule-item span {
   color: var(--text-muted);
 }
+
+/* ==================== CAMERE PUBLICE VS PRIVATE & CONFIGURATOR LOBBY ==================== */
+
+.menu-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 6px;
+}
+
+@media (max-width: 560px) {
+  .menu-mode-tabs {
+    grid-template-columns: 1fr;
+  }
+}
+
+.menu-mode-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.98rem;
+  font-weight: 700;
+  padding: 12px 16px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.menu-mode-tab:hover {
+  color: var(--text-main);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.menu-mode-tab.active {
+  background: rgba(234, 191, 96, 0.16);
+  border-color: var(--border-gold);
+  color: var(--gold-bright);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+}
+
+.tab-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  background: rgba(38, 184, 119, 0.24);
+  border: 1px solid rgba(38, 184, 119, 0.55);
+  color: #7bf2ba;
+}
+
+.public-hub-section {
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 22px 24px;
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.public-hub-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.public-hub-intro h2 {
+  font-size: 1.32rem;
+  color: var(--gold-bright);
+  margin-bottom: 4px;
+}
+
+.public-hub-intro p {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.public-hub-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.public-rooms-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 440px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.public-empty-state {
+  text-align: center;
+  padding: 34px 18px;
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.public-empty-icon {
+  font-size: 2.1rem;
+}
+
+.public-empty-state strong {
+  font-size: 1.04rem;
+  color: var(--text-main);
+}
+
+.public-empty-state p {
+  color: var(--text-muted);
+  font-size: 0.88rem;
+  max-width: 440px;
+}
+
+.public-room-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 15px 18px;
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.public-room-card:hover {
+  border-color: rgba(234, 191, 96, 0.45);
+}
+
+.public-room-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 220px;
+  flex: 1;
+}
+
+.public-room-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.public-room-title {
+  font-size: 1.06rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.public-room-host {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.public-room-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.room-rule-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.77rem;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-main);
+}
+
+.room-rule-chip.accent {
+  background: rgba(234, 191, 96, 0.13);
+  border-color: rgba(234, 191, 96, 0.4);
+  color: var(--gold-bright);
+}
+
+.public-room-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.public-room-seats {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.public-avatars-stack {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.public-seats-count {
+  font-size: 0.83rem;
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+
+/* Lobby: badge vizibilitate, titlu cameră, reguli & kick */
+.lobby-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.visibility-badge {
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-main);
+}
+
+.visibility-badge.is-public {
+  background: rgba(38, 184, 119, 0.16);
+  border-color: rgba(38, 184, 119, 0.55);
+  color: #7bf2ba;
+}
+
+.lobby-room-title {
+  font-size: 1.22rem;
+  font-weight: 800;
+  color: var(--gold-bright);
+  margin-bottom: 6px;
+}
+
+.lobby-rules-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.lobby-seat-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-kick-seat {
+  background: rgba(224, 72, 86, 0.14);
+  border: 1px solid rgba(224, 72, 86, 0.4);
+  color: #ff9aa3;
+  border-radius: 7px;
+  padding: 4px 8px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.btn-kick-seat:hover {
+  background: rgba(224, 72, 86, 0.3);
+}
+
+/* Configurator Lobby Public */
+.public-config-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.config-pills-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.config-pills-grid.cols-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.config-pills-grid.cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 640px) {
+  .config-pills-grid.cols-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .config-pills-grid.cols-2 {
+    grid-template-columns: 1fr;
+  }
+  .public-room-seats {
+    align-items: flex-start;
+  }
+}
+
+.cfg-pill-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: rgba(7, 18, 14, 0.82);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-main);
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.cfg-pill-btn strong {
+  font-size: 0.92rem;
+  color: var(--text-main);
+}
+
+.cfg-pill-btn span {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+.cfg-pill-btn.active {
+  background: rgba(234, 191, 96, 0.16);
+  border-color: var(--border-gold);
+}
+
+.cfg-pill-btn.active strong {
+  color: var(--gold-bright);
+}
