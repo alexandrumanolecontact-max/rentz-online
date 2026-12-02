@@ -124,6 +124,7 @@ const btnSubmitReset = document.getElementById('btn-submit-reset');
 
 // Referințe DOM Meniu, Lobby & Joc
 const headerUserAvatar = document.getElementById('header-user-avatar');
+const onlinePlayersText = document.getElementById('online-players-text');
 const displayNickname = document.getElementById('display-nickname');
 const btnLogout = document.getElementById('btn-logout');
 const tabMenuPublic = document.getElementById('tab-menu-public');
@@ -234,6 +235,13 @@ function switchAuthView(view) {
   formRegister.classList.toggle('hidden', view !== 'register');
   formForgot.classList.toggle('hidden', view !== 'forgot');
   formResetPassword.classList.toggle('hidden', view !== 'reset');
+}
+
+function renderOnlineCount(count) {
+  const n = Math.max(1, Number(count) || 1);
+  if (onlinePlayersText) {
+    onlinePlayersText.textContent = n === 1 ? '1 jucător online' : `${n} jucători online`;
+  }
 }
 
 function syncMenuHeader() {
@@ -352,6 +360,9 @@ function emitSessionInit() {
     }
 
     syncMenuHeader();
+    if (typeof res.onlineCount === 'number') {
+      renderOnlineCount(res.onlineCount);
+    }
     if (Array.isArray(res.publicRooms)) {
       renderPublicRoomsList(res.publicRooms);
     }
@@ -376,6 +387,12 @@ socket.on('room:state', (roomPayload) => {
 
 socket.on('rooms:public_list', (rooms) => {
   renderPublicRoomsList(rooms);
+});
+
+socket.on('presence:online_count', (data) => {
+  if (typeof data?.count === 'number') {
+    renderOnlineCount(data.count);
+  }
 });
 
 socket.on('room:kicked', (payload) => {

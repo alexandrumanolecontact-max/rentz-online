@@ -158,6 +158,36 @@ function broadcastPublicRooms() {
   io.emit('rooms:public_list', roomManager.getPublicRoomsList());
 }
 
+const onlineSocketsByUser = new Map(); // userId -> Set<socketId>
+
+function addOnlineSocket(userId, socketId) {
+  if (!userId || !socketId) return;
+  let set = onlineSocketsByUser.get(userId);
+  if (!set) {
+    set = new Set();
+    onlineSocketsByUser.set(userId, set);
+  }
+  set.add(socketId);
+}
+
+function removeOnlineSocket(userId, socketId) {
+  if (!userId || !socketId) return;
+  const set = onlineSocketsByUser.get(userId);
+  if (!set) return;
+  set.delete(socketId);
+  if (set.size === 0) {
+    onlineSocketsByUser.delete(userId);
+  }
+}
+
+function getOnlinePlayersCount() {
+  return onlineSocketsByUser.size;
+}
+
+function broadcastOnlineCount() {
+  io.emit('presence:online_count', { count: getOnlinePlayersCount() });
+}
+
 function broadcastRoomState(roomCode, notice = null) {
   const room = roomManager.rooms.get(roomCode);
   if (!room) return;
@@ -198,6 +228,9 @@ io.on('connection', (socket) => {
       return;
     }
 
+    if (playerId && playerId !== verified.user.id) {
+      removeOnlineSocket(playerId, socket.id);
+    }
     playerId = verified.user.id;
     verifiedDisplayName = verified.user.displayName;
     verifiedAvatarUrl = verified.user.avatarUrl || null;
@@ -215,6 +248,9 @@ io.on('connection', (socket) => {
       }
       return;
     }
+
+    addOnlineSocket(playerId, socket.id);
+    broadcastOnlineCount();
 
     const recon = roomManager.reconnectSession(
       playerId,
@@ -235,6 +271,7 @@ io.on('connection', (socket) => {
           reconnected: true,
           room: roomManager.serializeRoomForPlayer(recon.room, playerId),
           publicRooms: roomManager.getPublicRoomsList(),
+          onlineCount: getOnlinePlayersCount(),
         });
       }
       return;
@@ -246,23 +283,30 @@ io.on('connection', (socket) => {
         user: verified.user,
         reconnected: false,
         publicRooms: roomManager.getPublicRoomsList(),
+        onlineCount: getOnlinePlayersCount(),
       });
     }
   });
 
   socket.on('rooms:list_public', (_data = {}, ack) => {
     if (typeof ack === 'function') {
-      ack({ ok: true, rooms: roomManager.getPublicRoomsList() });
+      ack({
+        ok: true,
+        rooms: roomManager.getPublicRoomsList(),
+        onlineCount: getOnlinePlayersCount(),
+      });
     }
   });
 
   socket.on('session:logout', (_data = {}, ack) => {
     if (playerId) {
+      removeOnlineSocket(playerId, socket.id);
       const res = roomManager.leaveRoom(playerId);
       if (res && !res.deleted && res.room) {
         broadcastRoomState(res.code, res.abortedNotice || null);
       }
       broadcastPublicRooms();
+      broadcastOnlineCount();
     }
     playerId = null;
     verifiedDisplayName = null;
@@ -552,6 +596,10 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
+    if (playerId) {
+      removeOnlineSocket(playerId, socket.id);
+      broadcastOnlineCount();
+    }
     const res = roomManager.handleSocketDisconnect(socket.id);
     if (res && res.room) {
       broadcastRoomState(res.code);
