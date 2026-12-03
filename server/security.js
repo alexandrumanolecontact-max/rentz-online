@@ -151,6 +151,7 @@ class SocketSecurityGuard {
     roomCreateWindowMs = 60 * 1000,
     maxRoomCreatesPerWindow = 4,
     emoteCooldownMs = 1800,
+    inviteCooldownMs = 8000,
   } = {}) {
     this.maxSocketsPerIp = maxSocketsPerIp;
     this.eventWindowMs = eventWindowMs;
@@ -159,10 +160,12 @@ class SocketSecurityGuard {
     this.roomCreateWindowMs = roomCreateWindowMs;
     this.maxRoomCreatesPerWindow = maxRoomCreatesPerWindow;
     this.emoteCooldownMs = emoteCooldownMs;
+    this.inviteCooldownMs = inviteCooldownMs;
 
     this.ipCounts = new Map(); // ip -> count
     this.roomCreateBuckets = new Map(); // userId -> { count, resetAt }
     this.emoteNextAllowedAt = new Map(); // userId -> timestamp
+    this.inviteNextAllowedAt = new Map(); // `${senderId}:${targetId}` -> timestamp
 
     const cleanupTimer = setInterval(() => {
       const now = Date.now();
@@ -174,6 +177,11 @@ class SocketSecurityGuard {
       for (const [uid, allowedAt] of this.emoteNextAllowedAt.entries()) {
         if (now >= allowedAt) {
           this.emoteNextAllowedAt.delete(uid);
+        }
+      }
+      for (const [pairKey, allowedAt] of this.inviteNextAllowedAt.entries()) {
+        if (now >= allowedAt) {
+          this.inviteNextAllowedAt.delete(pairKey);
         }
       }
     }, 60 * 1000);
@@ -249,6 +257,18 @@ class SocketSecurityGuard {
       return false;
     }
     this.emoteNextAllowedAt.set(userId, now + this.emoteCooldownMs);
+    return true;
+  }
+
+  canInviteFriend(senderId, targetId) {
+    if (!senderId || !targetId) return false;
+    const key = `${senderId}:${targetId}`;
+    const now = Date.now();
+    const nextAllowed = this.inviteNextAllowedAt.get(key) || 0;
+    if (now < nextAllowed) {
+      return false;
+    }
+    this.inviteNextAllowedAt.set(key, now + this.inviteCooldownMs);
     return true;
   }
 }

@@ -312,4 +312,53 @@ create policy "Stergere avatar propriu"
     and (storage.foldername(name))[1] = (select auth.uid())::text
   );
 
+
+-- 7. Sistem de Prieteni (Cereri de prietenie & Lista de Prieteni)
+create table if not exists public.friendships (
+  id bigint generated always as identity primary key,
+  requester_id uuid not null references public.profiles(id) on delete cascade,
+  addressee_id uuid not null references public.profiles(id) on delete cascade,
+  status text not null default 'pending' check (status in ('pending', 'accepted')),
+  pair_low uuid generated always as (least(requester_id, addressee_id)) stored,
+  pair_high uuid generated always as (greatest(requester_id, addressee_id)) stored,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint chk_no_self_friendship check (requester_id <> addressee_id),
+  constraint uq_friendship_pair unique (pair_low, pair_high)
+);
+
+create index if not exists idx_friendships_requester on public.friendships (requester_id, status);
+create index if not exists idx_friendships_addressee on public.friendships (addressee_id, status);
+
+alter table public.friendships enable row level security;
+
+revoke all on table public.friendships from public, anon;
+grant select, insert, update, delete on table public.friendships to authenticated;
+grant all on table public.friendships to service_role;
+
+drop policy if exists "Citire relatii proprii" on public.friendships;
+create policy "Citire relatii proprii"
+  on public.friendships for select
+  to authenticated
+  using ((select auth.uid()) = requester_id or (select auth.uid()) = addressee_id);
+
+drop policy if exists "Trimitere cerere prietenie" on public.friendships;
+create policy "Trimitere cerere prietenie"
+  on public.friendships for insert
+  to authenticated
+  with check ((select auth.uid()) = requester_id and status = 'pending');
+
+drop policy if exists "Acceptare cerere prietenie" on public.friendships;
+create policy "Acceptare cerere prietenie"
+  on public.friendships for update
+  to authenticated
+  using ((select auth.uid()) = addressee_id and status = 'pending')
+  with check ((select auth.uid()) = addressee_id and status = 'accepted');
+
+drop policy if exists "Stergere prietenie sau cerere" on public.friendships;
+create policy "Stergere prietenie sau cerere"
+  on public.friendships for delete
+  to authenticated
+  using ((select auth.uid()) = requester_id or (select auth.uid()) = addressee_id);
+
 notify pgrst, 'reload schema';

@@ -133,6 +133,25 @@
   <div id="toast-container" aria-live="polite"></div>
   <div id="card-fx-layer" class="card-fx-layer" aria-hidden="true"></div>
 
+  <!-- Pop-up live când un prieten te invită într-un lobby de joc -->
+  <div id="game-invite-popup" class="game-invite-popup hidden" role="alertdialog" aria-live="assertive">
+    <div class="invite-popup-left">
+      <div id="invite-popup-avatar"></div>
+      <div class="invite-popup-info">
+        <strong id="invite-popup-title">Invitație la masă!</strong>
+        <span id="invite-popup-sub">Cameră de Rentz</span>
+      </div>
+    </div>
+    <div class="invite-popup-actions">
+      <button type="button" id="btn-accept-game-invite" class="btn btn-primary btn-sm">
+        ✓ Intră în Joc
+      </button>
+      <button type="button" id="btn-decline-game-invite" class="btn btn-ghost btn-sm">
+        ✕ Refuză
+      </button>
+    </div>
+  </div>
+
   <!-- Pop-up sus pentru instalarea aplicației pe telefon (Android PWA) -->
   <div id="pwa-install-banner" class="pwa-install-banner hidden">
     <div class="pwa-banner-info">
@@ -450,6 +469,9 @@
             <strong id="display-nickname" class="user-pill-name">Jucător</strong>
           </div>
           <div class="user-pill-actions">
+            <button id="btn-open-friends" type="button" class="btn btn-sm btn-secondary">
+              👥 Prieteni <span id="friends-badge-count" class="notif-count-badge hidden">0</span>
+            </button>
             <button id="btn-open-profile-stats" type="button" class="btn btn-sm btn-outline">
               📊 Profil &amp; Statistici
             </button>
@@ -557,6 +579,9 @@
           <span id="lobby-room-code" class="invite-code">------</span>
           <button id="btn-copy-code" type="button" class="btn btn-outline">
             Copiază codul
+          </button>
+          <button id="btn-lobby-invite-friends" type="button" class="btn btn-secondary">
+            👥 Invită Prieteni
           </button>
         </div>
         <p id="lobby-invite-hint" class="invite-hint">Trimite acest cod celorlalți jucători ca să intre în lobby.</p>
@@ -1163,6 +1188,39 @@
           </button>
         </form>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Lista de Prieteni, Cereri & Căutare Jucători -->
+  <div id="modal-friends" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3>👥 Prieteni &amp; Invitații</h3>
+        <button type="button" class="btn-close" data-close-modal="modal-friends">✕</button>
+      </div>
+      <div class="stats-tabs-bar">
+        <button type="button" class="stats-tab friends-tab active" data-friends-tab="list">
+          🟢 Prieteni <span id="tab-friends-online-pill" class="mini-chip good-chip">0</span>
+        </button>
+        <button type="button" class="stats-tab friends-tab" data-friends-tab="requests">
+          🔔 Cereri <span id="tab-friends-req-pill" class="notif-count-badge hidden">0</span>
+        </button>
+        <button type="button" class="stats-tab friends-tab" data-friends-tab="add">
+          ➕ Adaugă Prieten
+        </button>
+      </div>
+      <div id="friends-modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: Vizualizare Profil Public al altui Jucător -->
+  <div id="modal-public-profile" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-xl">
+      <div class="modal-header">
+        <h3>👤 Profil Jucător — <span id="public-profile-title" class="gold-text">Jucător</span></h3>
+        <button type="button" class="btn-close" data-close-modal="modal-public-profile">✕</button>
+      </div>
+      <div id="public-profile-body" class="modal-body"></div>
     </div>
   </div>
 

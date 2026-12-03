@@ -348,7 +348,240 @@ async function getProfileStats({ accessToken }) {
   };
 }
 
+/**
+ * Returnează profilul public și statisticile unui alt jucător (ex. un prieten),
+ * inclusiv palmaresul direct (Head-to-Head) față de utilizatorul curent și starea prieteniei.
+ */
+async function getPublicPlayerProfile({
+  accessToken,
+  targetUserId,
+  getUserPresence = () => ({ online: false, activity: 'offline', activityLabel: 'Offline' }),
+}) {
+  const verified = await verifyAccessToken(accessToken);
+  if (!verified.ok) return verified;
+
+  if (!isValidUuid(targetUserId)) {
+    return { ok: false, error: 'Profil de jucător invalid.' };
+  }
+
+  const client = createAuthedClient(accessToken);
+  if (!client) return { ok: false, error: 'Baza de date nu este configurată.' };
+
+  const viewerId = verified.user.id;
+
+  const { data: targetProf, error: profErr } = await client
+    .from('profiles')
+    .select('id, display_name, avatar_url, created_at')
+    .eq('id', targetUserId)
+    .maybeSingle();
+
+  if (profErr || !targetProf || !targetProf.display_name) {
+    return { ok: false, error: 'Profilul jucătorului nu a fost găsit.' };
+  }
+
+  let relation = 'self';
+  let friendshipId = null;
+  if (targetUserId !== viewerId) {
+    const low = viewerId < targetUserId ? viewerId : targetUserId;
+    const high = viewerId < targetUserId ? targetUserId : viewerId;
+    const { data: relRow } = await client
+      .from('friendships')
+      .select('id, requester_id, addressee_id, status')
+      .eq('pair_low', low)
+      .eq('pair_high', high)
+      .maybeSingle();
+
+    if (!relRow) {
+      relation = 'none';
+    } else if (relRow.status === 'accepted') {
+      relation = 'friends';
+      friendshipId = relRow.id;
+    } else {
+      relation = relRow.addressee_id === viewerId ? 'incoming' : 'outgoing';
+      friendshipId = relRow.id;
+    }
+  }
+
+  const [{ data: targetRows }, { data: viewerRows }] = await Promise.all([
+    client
+      .from('match_players')
+      .select(
+        'match_id, place, final_score, is_winner, is_zero_winner, blind_rounds_chosen, blind_net_points, king_of_hearts_taken, ten_of_clubs_taken, created_at'
+      )
+      .eq('user_id', targetUserId)
+      .order('created_at', { ascending: false }),
+    targetUserId !== viewerId
+      ? client
+          .from('match_players')
+          .select('match_id, place')
+          .eq('user_id', viewerId)
+      : Promise.resolve({ data: [] }),
+  ]);
+
+  const entries = targetRows || [];
+  const totalMatches = entries.length;
+  let wins = 0;
+  let podiums = 0;
+  let zeroWins = 0;
+  let totalScore = 0;
+  let bestScore = null;
+  let blindRoundsChosen = 0;
+  let kingOfHeartsTaken = 0;
+  let tenOfClubsTaken = 0;
+
+  for (const r of entries) {
+    if (r.is_winner) wins += 1;
+    if (r.place <= 3) podiums += 1;
+    if (r.is_zero_winner) zeroWins += 1;
+    totalScore += r.final_score;
+    if (bestScore === null || r.final_score > bestScore) bestScore = r.final_score;
+    blindRoundsChosen += r.blind_rounds_chosen || 0;
+    kingOfHeartsTaken += r.king_of_hearts_taken || 0;
+    tenOfClubsTaken += r.ten_of_clubs_taken || 0;
+  }
+
+  const chrono = entries.slice().reverse();
+  let bestWinStreak = 0;
+  let run = 0;
+  for (const r of chrono) {
+    if (r.is_winner) {
+      run += 1;
+      if (run > bestWinStreak) bestWinStreak = run;
+    } else {
+      run = 0;
+    }
+  }
+
+  const winRate = totalMatches > 0 ? Math.round((wins / totalMatches) * 100) : 0;
+  const avgScore = totalMatches > 0 ? Math.round(totalScore / totalMatches) : 0;
+
+  const evolution = entries
+    .slice(0, 20)
+    .reverse()
+    .map((r, idx) => ({
+      index: idx + 1,
+      matchId: r.match_id,
+      place: r.place,
+      score: r.final_score,
+      isWinner: r.is_winner,
+      isZeroWinner: r.is_zero_winner,
+      createdAt: r.created_at,
+    }));
+
+  // Palmares direct (Viewer vs Target)
+  let vsMe = null;
+  if (targetUserId !== viewerId) {
+    const viewerPlaceMap = new Map((viewerRows || []).map((vr) => [vr.match_id, vr.place]));
+    let sharedMatches = 0;
+    let myWinsVsTarget = 0;
+    let targetWinsVsMe = 0;
+    for (const r of entries) {
+      if (!viewerPlaceMap.has(r.match_id)) continue;
+      sharedMatches += 1;
+      const myPl = viewerPlaceMap.get(r.match_id);
+      if (myPl < r.place) myWinsVsTarget += 1;
+      else if (r.place < myPl) targetWinsVsMe += 1;
+    }
+    vsMe = { sharedMatches, myWinsVsTarget, targetWinsVsMe };
+  }
+
+  // Ultimele 10 meciuri ale jucătorului
+  let recentMatches = [];
+  const last10Ids = entries.slice(0, 10).map((r) => r.match_id);
+  if (last10Ids.length > 0) {
+    const [{ data: matchHeaders }, { data: participants }, { data: allProfs }] = await Promise.all([
+      client
+        .from('matches')
+        .select('id, num_players, total_rounds, winner_name, won_by_zero, created_at')
+        .in('id', last10Ids)
+        .order('created_at', { ascending: false }),
+      client
+        .from('match_players')
+        .select('match_id, user_id, display_name, place, final_score, is_winner, is_zero_winner')
+        .in('match_id', last10Ids)
+        .order('place', { ascending: true }),
+      client.from('profiles').select('id, avatar_url'),
+    ]);
+
+    const avMap = {};
+    for (const ap of allProfs || []) {
+      if (ap.avatar_url) avMap[ap.id] = ap.avatar_url;
+    }
+
+    const byMatch = {};
+    for (const p of participants || []) {
+      if (!byMatch[p.match_id]) byMatch[p.match_id] = [];
+      byMatch[p.match_id].push({
+        userId: p.user_id,
+        displayName: p.display_name,
+        avatarUrl: p.user_id ? avMap[p.user_id] || null : null,
+        place: p.place,
+        finalScore: p.final_score,
+        isWinner: p.is_winner,
+        isZeroWinner: p.is_zero_winner,
+        isTarget: p.user_id === targetUserId,
+      });
+    }
+
+    recentMatches = (matchHeaders || []).map((m) => {
+      const mPlayers = byMatch[m.id] || [];
+      const tEntry = mPlayers.find((pl) => pl.isTarget) || null;
+      return {
+        id: m.id,
+        numPlayers: m.num_players,
+        totalRounds: m.total_rounds,
+        winnerName: m.winner_name,
+        wonByZero: m.won_by_zero,
+        createdAt: m.created_at,
+        targetPlace: tEntry?.place || null,
+        targetScore: tEntry?.finalScore ?? 0,
+        targetIsWinner: Boolean(tEntry?.isWinner),
+        players: mPlayers,
+      };
+    });
+  }
+
+  const pres = getUserPresence(targetUserId) || {
+    online: false,
+    activity: 'offline',
+    activityLabel: 'Offline',
+  };
+
+  return {
+    ok: true,
+    player: {
+      userId: targetProf.id,
+      displayName: targetProf.display_name,
+      avatarUrl: targetProf.avatar_url || null,
+      createdAt: targetProf.created_at,
+      online: Boolean(pres.online),
+      activity: pres.activity || 'offline',
+      activityLabel: pres.activityLabel || 'Offline',
+      relation,
+      friendshipId,
+    },
+    overview: {
+      totalMatches,
+      wins,
+      winRate,
+      podiums,
+      zeroWins,
+      totalScore,
+      avgScore,
+      bestScore: bestScore ?? 0,
+      bestWinStreak,
+      blindRoundsChosen,
+      kingOfHeartsTaken,
+      tenOfClubsTaken,
+    },
+    vsMe,
+    evolution,
+    recentMatches,
+  };
+}
+
 module.exports = {
   saveCompletedMatch,
   getProfileStats,
+  getPublicPlayerProfile,
 };

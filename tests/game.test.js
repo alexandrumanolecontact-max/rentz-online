@@ -754,6 +754,14 @@ async function runTests() {
   assert.strictEqual(guard.canSendEmote('u1'), true);
   assert.strictEqual(guard.canSendEmote('u1'), false, 'Cooldown-ul anti-spam intre emoji-uri trebuie aplicat!');
 
+  // Verificare cooldown invitatii prieteni si protectie rute /api/friends neautentificate
+  assert.strictEqual(guard.canInviteFriend('u1', 'u2'), true);
+  assert.strictEqual(guard.canInviteFriend('u1', 'u2'), false, 'Cooldown-ul anti-spam pe invitatia aceluiasi prieten trebuie aplicat!');
+  assert.strictEqual(guard.canInviteFriend('u1', 'u3'), true, 'Poti invita simultan un alt prieten din lista!');
+
+  const unauthFriendsRes = await fetch(`${baseUrl}/api/friends`);
+  assert.strictEqual(unauthFriendsRes.status, 401, 'Ruta /api/friends fara token trebuie sa raspunda cu 401!');
+
   console.log('15. Verificare Adaugare Boti in Lobby (pornire in 1 sau 2 oameni) + Tactica Smart AI (K♥, 10♣, Rentz)...');
   const {
     chooseBotSubgame,

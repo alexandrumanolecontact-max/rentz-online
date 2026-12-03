@@ -201,6 +201,22 @@ const modalProfileStats = document.getElementById('modal-profile-stats');
 const btnOpenProfileStats = document.getElementById('btn-open-profile-stats');
 const statsPlayerTitle = document.getElementById('stats-player-title');
 const profileStatsBody = document.getElementById('profile-stats-body');
+const modalFriends = document.getElementById('modal-friends');
+const btnOpenFriends = document.getElementById('btn-open-friends');
+const btnLobbyInviteFriends = document.getElementById('btn-lobby-invite-friends');
+const friendsBadgeCount = document.getElementById('friends-badge-count');
+const tabFriendsOnlinePill = document.getElementById('tab-friends-online-pill');
+const tabFriendsReqPill = document.getElementById('tab-friends-req-pill');
+const friendsModalBody = document.getElementById('friends-modal-body');
+const modalPublicProfile = document.getElementById('modal-public-profile');
+const publicProfileTitle = document.getElementById('public-profile-title');
+const publicProfileBody = document.getElementById('public-profile-body');
+const gameInvitePopup = document.getElementById('game-invite-popup');
+const invitePopupAvatar = document.getElementById('invite-popup-avatar');
+const invitePopupTitle = document.getElementById('invite-popup-title');
+const invitePopupSub = document.getElementById('invite-popup-sub');
+const btnAcceptGameInvite = document.getElementById('btn-accept-game-invite');
+const btnDeclineGameInvite = document.getElementById('btn-decline-game-invite');
 const modalAccountSettings = document.getElementById('modal-account-settings');
 const btnOpenAccountSettings = document.getElementById('btn-open-account-settings');
 const settingsAccountUsername = document.getElementById('settings-account-username');
@@ -385,6 +401,7 @@ function emitSessionInit() {
     }
 
     syncMenuHeader();
+    refreshFriendsData({ silent: true });
     if (typeof res.onlineCount === 'number') {
       renderOnlineCount(res.onlineCount);
     }
@@ -1111,7 +1128,13 @@ function renderLobby(room) {
       seat.innerHTML = `
         <div class="seat-user">
           ${renderAvatarHtml(p.nickname, p.avatarUrl, 'md', Boolean(p.isBot))}
-          <span class="seat-name">${escapeHtml(p.nickname)}${isMe ? ' (Tu)' : ''}</span>
+          ${
+            !isMe && !p.isBot
+              ? `<button type="button" class="seat-name btn-profile-link js-view-player-profile" data-user-id="${escapeHtml(
+                  p.id
+                )}" title="Vezi profilul jucătorului">${escapeHtml(p.nickname)}</button>`
+              : `<span class="seat-name">${escapeHtml(p.nickname)}${isMe ? ' (Tu)' : ''}</span>`
+          }
           ${p.isHost ? '<span class="tag-badge">Host</span>' : ''}
           ${p.isBot ? '<span class="mini-chip bot-chip">Smart AI</span>' : ''}
         </div>
@@ -1131,6 +1154,13 @@ function renderLobby(room) {
 
     lobbyPlayersGrid.appendChild(seat);
   }
+
+  lobbyPlayersGrid.querySelectorAll('.js-view-player-profile').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const uid = btn.getAttribute('data-user-id');
+      if (uid) openPublicPlayerProfileModal(uid);
+    });
+  });
 
   lobbyPlayersGrid.querySelectorAll('.js-kick-player').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -2099,6 +2129,8 @@ document.querySelectorAll('[data-close-modal]').forEach((btn) => {
   modalAccountSettings,
   modalProfileStats,
   modalCreatePublicRoom,
+  modalFriends,
+  modalPublicProfile,
 ].forEach((backdrop) => {
   backdrop?.addEventListener('click', (e) => {
     if (e.target === backdrop) backdrop.classList.add('hidden');
@@ -2344,13 +2376,19 @@ function renderProfileStatsTab() {
     const rowsHtml = leaderboard
       .map((item, idx) => {
         const medal = medals[idx] || `${idx + 1}.`;
+        const nameHtml =
+          !item.isMe && item.userId
+            ? `<button type="button" class="btn-profile-link js-view-player-profile" data-user-id="${escapeHtml(
+                item.userId
+              )}">${escapeHtml(item.displayName)}</button>`
+            : `<strong>${escapeHtml(item.displayName)}</strong>`;
         return `
           <tr>
             <td><span class="inline-user-cell">${medal} ${renderAvatarHtml(
           item.displayName,
           item.avatarUrl,
           'xs'
-        )}<strong>${escapeHtml(item.displayName)}</strong>${
+        )}${nameHtml}${
           item.isMe ? ' <span class="tag-badge">Tu</span>' : ''
         }</span></td>
             <td style="text-align:right"><strong>${item.wins}</strong> (${item.winRate}%) &nbsp;·&nbsp; ${
@@ -2376,6 +2414,13 @@ function renderProfileStatsTab() {
         <tbody>${rowsHtml}</tbody>
       </table>
     `;
+
+    profileStatsBody.querySelectorAll('.js-view-player-profile').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const uid = btn.getAttribute('data-user-id');
+        if (uid) openPublicPlayerProfileModal(uid);
+      });
+    });
   }
 }
 
@@ -2951,6 +2996,724 @@ window.addEventListener('appinstalled', () => {
   pwaInstallBanner?.classList.add('hidden');
   document.getElementById('settings-pwa-section')?.classList.add('hidden');
   showToast('Aplicația Rentz a fost instalată pe telefon!', false);
+});
+
+/* ==================== SISTEM PRIETENI, INVITAȚII POP-UP & PROFIL PUBLIC ==================== */
+
+let cachedFriendsData = { friends: [], incomingRequests: [], outgoingRequests: [] };
+let activeFriendsTab = 'list';
+let friendSearchQuery = '';
+let friendSearchResults = [];
+let friendSearchDebounce = null;
+let pendingInviteRoomCode = null;
+let inviteAutoHideTimer = null;
+
+function updateFriendsBadges() {
+  const incomingCount = cachedFriendsData.incomingRequests?.length || 0;
+  const onlineFriendsCount = (cachedFriendsData.friends || []).filter((f) => f.online).length;
+
+  if (friendsBadgeCount) {
+    friendsBadgeCount.textContent = String(incomingCount);
+    friendsBadgeCount.classList.toggle('hidden', incomingCount === 0);
+  }
+  if (tabFriendsReqPill) {
+    tabFriendsReqPill.textContent = String(incomingCount);
+    tabFriendsReqPill.classList.toggle('hidden', incomingCount === 0);
+  }
+  if (tabFriendsOnlinePill) {
+    tabFriendsOnlinePill.textContent = `${onlineFriendsCount} online`;
+  }
+}
+
+async function refreshFriendsData({ silent = false } = {}) {
+  if (!state.accessToken) return;
+  try {
+    const resp = await fetch('/api/friends', {
+      headers: { Authorization: `Bearer ${state.accessToken}` },
+    });
+    const data = await resp.json();
+    if (!data.ok) {
+      if (!silent) showToast(data.error || 'Nu s-au putut încărca prietenii.', true);
+      return;
+    }
+    cachedFriendsData = {
+      friends: data.friends || [],
+      incomingRequests: data.incomingRequests || [],
+      outgoingRequests: data.outgoingRequests || [],
+    };
+    updateFriendsBadges();
+    if (modalFriends && !modalFriends.classList.contains('hidden') && activeFriendsTab !== 'add') {
+      renderFriendsModalContent();
+    }
+  } catch {
+    if (!silent) showToast('Eroare la încărcarea listei de prieteni.', true);
+  }
+}
+
+function switchFriendsTab(tab) {
+  activeFriendsTab = tab || 'list';
+  document.querySelectorAll('.friends-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.getAttribute('data-friends-tab') === activeFriendsTab);
+  });
+  renderFriendsModalContent();
+}
+
+document.querySelectorAll('.friends-tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    switchFriendsTab(btn.getAttribute('data-friends-tab') || 'list');
+  });
+});
+
+function openFriendsModal(initialTab = 'list') {
+  activeFriendsTab = initialTab;
+  document.querySelectorAll('.friends-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.getAttribute('data-friends-tab') === activeFriendsTab);
+  });
+  modalFriends?.classList.remove('hidden');
+  renderFriendsModalContent();
+  refreshFriendsData({ silent: true });
+}
+
+btnOpenFriends?.addEventListener('click', () => openFriendsModal('list'));
+btnLobbyInviteFriends?.addEventListener('click', () => openFriendsModal('list'));
+
+function renderPresenceBadgeHtml(online, activity, activityLabel) {
+  const cls = online ? activity || 'online' : 'offline';
+  return `<span class="presence-badge ${escapeHtml(cls)}"><span class="presence-dot"></span>${escapeHtml(
+    activityLabel || (online ? 'Online' : 'Offline')
+  )}</span>`;
+}
+
+function sendGameInviteToFriend(targetUserId, targetName, btnEl = null) {
+  if (!state.room || state.room.status !== 'lobby') {
+    showToast('Creează sau intră mai întâi într-un lobby ca să inviți prieteni la masă!', true);
+    return;
+  }
+  if (btnEl) btnEl.disabled = true;
+  socket.emit('room:invite_friend', { targetUserId }, (res) => {
+    if (!res || !res.ok) {
+      if (btnEl) btnEl.disabled = false;
+      showToast(res?.error || 'Nu s-a putut trimite invitația.', true);
+      return;
+    }
+    showToast(`Invitația a fost trimisă lui ${targetName}!`, false);
+    if (btnEl) {
+      btnEl.textContent = '✓ Trimisă';
+      setTimeout(() => {
+        btnEl.disabled = false;
+        btnEl.textContent = '📨 Invită în Joc';
+      }, 4000);
+    }
+  });
+}
+
+async function triggerFriendRequestAction(targetUserId, onDone) {
+  try {
+    const resp = await fetch('/api/friends/request', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${state.accessToken}`,
+      },
+      body: JSON.stringify({ targetUserId }),
+    });
+    const data = await resp.json();
+    if (!data.ok) {
+      showToast(data.error || 'Nu s-a putut trimite cererea.', true);
+      return;
+    }
+    showToast(
+      data.autoAccepted
+        ? `Tu și ${data.targetName} sunteți acum prieteni!`
+        : `Cerere de prietenie trimisă lui ${data.targetName}!`,
+      false
+    );
+    await refreshFriendsData({ silent: true });
+    if (typeof onDone === 'function') onDone(data);
+  } catch {
+    showToast('Eroare la trimiterea cererii de prietenie.', true);
+  }
+}
+
+async function triggerRespondFriendRequest(friendshipId, accept) {
+  try {
+    const resp = await fetch('/api/friends/respond', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${state.accessToken}`,
+      },
+      body: JSON.stringify({ friendshipId, accept }),
+    });
+    const data = await resp.json();
+    if (!data.ok) {
+      showToast(data.error || 'Nu s-a putut procesa cererea.', true);
+      return;
+    }
+    showToast(accept ? 'Cerere de prietenie acceptată!' : 'Cerere respinsă.', false);
+    await refreshFriendsData({ silent: true });
+  } catch {
+    showToast('Eroare la procesarea cererii.', true);
+  }
+}
+
+async function triggerRemoveFriend(friendshipId, confirmMsg = null) {
+  if (confirmMsg && !window.confirm(confirmMsg)) return;
+  try {
+    const resp = await fetch(`/api/friends/${encodeURIComponent(friendshipId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${state.accessToken}` },
+    });
+    const data = await resp.json();
+    if (!data.ok) {
+      showToast(data.error || 'Acțiunea a eșuat.', true);
+      return;
+    }
+    await refreshFriendsData({ silent: true });
+  } catch {
+    showToast('Eroare de rețea.', true);
+  }
+}
+
+function renderFriendsModalContent() {
+  if (!friendsModalBody) return;
+  const amInLobby = state.room?.status === 'lobby';
+  const roomIds = new Set((state.room?.players || []).map((p) => p.id));
+
+  if (activeFriendsTab === 'list') {
+    const list = cachedFriendsData.friends || [];
+    if (list.length === 0) {
+      friendsModalBody.innerHTML = `
+        <div class="public-empty-state">
+          <div class="public-empty-icon">👥</div>
+          <strong>Lista ta de prieteni este goală momentan</strong>
+          <p>Caută prietenii după numele lor din joc și adaugă-i ca să vezi când sunt online și să îi inviți rapid la masă!</p>
+          <button type="button" id="btn-goto-add-friend" class="btn btn-primary btn-sm">
+            ➕ Caută și Adaugă Prieteni
+          </button>
+        </div>
+      `;
+      document.getElementById('btn-goto-add-friend')?.addEventListener('click', () => {
+        switchFriendsTab('add');
+      });
+      return;
+    }
+
+    const lobbyHint = amInLobby
+      ? `<p class="settings-hint">Ești în lobby-ul <strong>${escapeHtml(
+          state.room.roomName || state.room.code
+        )}</strong> — apasă <strong>📨 Invită în Joc</strong> în dreptul prietenilor online ca să primească pop-up pe ecran!</p>`
+      : '';
+
+    const cardsHtml = list
+      .map((f) => {
+        const alreadyHere = amInLobby && roomIds.has(f.userId);
+        const canInvite =
+          amInLobby &&
+          f.online &&
+          f.activity !== 'in_game' &&
+          !alreadyHere &&
+          state.room.players.length < state.room.maxPlayers;
+
+        let inviteBtnHtml = '';
+        if (alreadyHere) {
+          inviteBtnHtml = `<span class="mini-chip good-chip">În lobby-ul tău</span>`;
+        } else if (canInvite) {
+          inviteBtnHtml = `<button type="button" class="btn btn-primary btn-sm js-invite-friend" data-uid="${escapeHtml(
+            f.userId
+          )}" data-name="${escapeHtml(f.displayName)}">📨 Invită în Joc</button>`;
+        }
+
+        return `
+          <div class="friend-row-card${f.online ? ' is-online' : ''}">
+            <div class="friend-row-left">
+              ${renderAvatarHtml(f.displayName, f.avatarUrl, 'md')}
+              <div class="friend-name-col">
+                <div class="friend-name-line">
+                  <span>${escapeHtml(f.displayName)}</span>
+                </div>
+                ${renderPresenceBadgeHtml(f.online, f.activity, f.activityLabel)}
+              </div>
+            </div>
+            <div class="friend-row-actions">
+              ${inviteBtnHtml}
+              <button type="button" class="btn btn-outline btn-sm js-friend-profile" data-uid="${escapeHtml(
+                f.userId
+              )}">👤 Profil</button>
+              <button type="button" class="btn btn-danger-ghost btn-sm js-remove-friend" data-fid="${
+                f.friendshipId
+              }" data-name="${escapeHtml(f.displayName)}" title="Elimină din prieteni">✕</button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    friendsModalBody.innerHTML = `${lobbyHint}<div class="friends-list-stack">${cardsHtml}</div>`;
+
+    friendsModalBody.querySelectorAll('.js-invite-friend').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sendGameInviteToFriend(btn.getAttribute('data-uid'), btn.getAttribute('data-name'), btn);
+      });
+    });
+    friendsModalBody.querySelectorAll('.js-friend-profile').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        openPublicPlayerProfileModal(btn.getAttribute('data-uid'));
+      });
+    });
+    friendsModalBody.querySelectorAll('.js-remove-friend').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const fid = btn.getAttribute('data-fid');
+        const nm = btn.getAttribute('data-name');
+        triggerRemoveFriend(fid, `Elimini pe ${nm} din lista de prieteni?`);
+      });
+    });
+    return;
+  }
+
+  if (activeFriendsTab === 'requests') {
+    const incoming = cachedFriendsData.incomingRequests || [];
+    const outgoing = cachedFriendsData.outgoingRequests || [];
+
+    if (incoming.length === 0 && outgoing.length === 0) {
+      friendsModalBody.innerHTML = `<p class="settings-hint">Nu ai nicio cerere de prietenie în așteptare.</p>`;
+      return;
+    }
+
+    const incHtml = incoming
+      .map(
+        (r) => `
+          <div class="friend-row-card is-online">
+            <div class="friend-row-left">
+              ${renderAvatarHtml(r.displayName, r.avatarUrl, 'md')}
+              <div class="friend-name-col">
+                <div class="friend-name-line">${escapeHtml(r.displayName)}</div>
+                <span class="kpi-sub">Vrea să te adauge la prieteni</span>
+              </div>
+            </div>
+            <div class="friend-row-actions">
+              <button type="button" class="btn btn-primary btn-sm js-accept-req" data-fid="${
+                r.friendshipId
+              }">✓ Acceptă</button>
+              <button type="button" class="btn btn-ghost btn-sm js-decline-req" data-fid="${
+                r.friendshipId
+              }">✕ Respinge</button>
+              <button type="button" class="btn btn-outline btn-sm js-friend-profile" data-uid="${escapeHtml(
+                r.userId
+              )}">👤 Profil</button>
+            </div>
+          </div>
+        `
+      )
+      .join('');
+
+    const outHtml = outgoing
+      .map(
+        (r) => `
+          <div class="friend-row-card">
+            <div class="friend-row-left">
+              ${renderAvatarHtml(r.displayName, r.avatarUrl, 'md')}
+              <div class="friend-name-col">
+                <div class="friend-name-line">${escapeHtml(r.displayName)}</div>
+                <span class="kpi-sub">Cerere trimisă — în așteptare</span>
+              </div>
+            </div>
+            <div class="friend-row-actions">
+              <button type="button" class="btn btn-ghost btn-sm js-cancel-req" data-fid="${
+                r.friendshipId
+              }">Anulează</button>
+            </div>
+          </div>
+        `
+      )
+      .join('');
+
+    friendsModalBody.innerHTML = `
+      ${
+        incoming.length > 0
+          ? `<h4 class="settings-section-title">Cereri Primite (${incoming.length})</h4><div class="friends-list-stack">${incHtml}</div>`
+          : ''
+      }
+      ${
+        outgoing.length > 0
+          ? `<h4 class="settings-section-title">Cereri Trimise (${outgoing.length})</h4><div class="friends-list-stack">${outHtml}</div>`
+          : ''
+      }
+    `;
+
+    friendsModalBody.querySelectorAll('.js-accept-req').forEach((btn) => {
+      btn.addEventListener('click', () =>
+        triggerRespondFriendRequest(Number(btn.getAttribute('data-fid')), true)
+      );
+    });
+    friendsModalBody.querySelectorAll('.js-decline-req').forEach((btn) => {
+      btn.addEventListener('click', () =>
+        triggerRespondFriendRequest(Number(btn.getAttribute('data-fid')), false)
+      );
+    });
+    friendsModalBody.querySelectorAll('.js-cancel-req').forEach((btn) => {
+      btn.addEventListener('click', () => triggerRemoveFriend(btn.getAttribute('data-fid')));
+    });
+    friendsModalBody.querySelectorAll('.js-friend-profile').forEach((btn) => {
+      btn.addEventListener('click', () =>
+        openPublicPlayerProfileModal(btn.getAttribute('data-uid'))
+      );
+    });
+    return;
+  }
+
+  // Tab: 'add' (Căutare jucători după nickname)
+  friendsModalBody.innerHTML = `
+    <div class="friend-search-bar">
+      <input
+        id="input-friend-search"
+        type="text"
+        class="text-input"
+        placeholder="Scrie numele de jucător (minim 2 litere)..."
+        value="${escapeHtml(friendSearchQuery)}"
+        autocomplete="off"
+      />
+    </div>
+    <div id="friend-search-results" class="friends-list-stack"></div>
+  `;
+
+  const searchInput = document.getElementById('input-friend-search');
+  searchInput?.focus();
+  renderFriendSearchResultsList();
+
+  searchInput?.addEventListener('input', () => {
+    friendSearchQuery = searchInput.value;
+    clearTimeout(friendSearchDebounce);
+    if (friendSearchQuery.trim().length < 2) {
+      friendSearchResults = [];
+      renderFriendSearchResultsList();
+      return;
+    }
+    friendSearchDebounce = setTimeout(runFriendSearchNow, 260);
+  });
+}
+
+async function runFriendSearchNow() {
+  const q = friendSearchQuery.trim();
+  if (q.length < 2 || !state.accessToken) return;
+  try {
+    const resp = await fetch(`/api/friends/search?q=${encodeURIComponent(q)}`, {
+      headers: { Authorization: `Bearer ${state.accessToken}` },
+    });
+    const data = await resp.json();
+    if (data.ok) {
+      friendSearchResults = data.results || [];
+      renderFriendSearchResultsList();
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function renderFriendSearchResultsList() {
+  const container = document.getElementById('friend-search-results');
+  if (!container) return;
+
+  if (friendSearchQuery.trim().length < 2) {
+    container.innerHTML = `<p class="settings-hint">Introdu cel puțin 2 caractere din numele afișat în joc al prietenului tău.</p>`;
+    return;
+  }
+  if (friendSearchResults.length === 0) {
+    container.innerHTML = `<p class="settings-hint">Niciun jucător găsit cu numele „${escapeHtml(
+      friendSearchQuery.trim()
+    )}”.</p>`;
+    return;
+  }
+
+  container.innerHTML = friendSearchResults
+    .map((u) => {
+      let actionHtml = '';
+      if (u.relation === 'friends') {
+        actionHtml = `<span class="mini-chip good-chip">✓ Prieteni</span>`;
+      } else if (u.relation === 'outgoing') {
+        actionHtml = `<span class="mini-chip">Cerere trimisă</span>`;
+      } else if (u.relation === 'incoming') {
+        actionHtml = `<button type="button" class="btn btn-primary btn-sm js-search-accept" data-fid="${u.friendshipId}">✓ Acceptă Cererea</button>`;
+      } else {
+        actionHtml = `<button type="button" class="btn btn-primary btn-sm js-search-add" data-uid="${escapeHtml(
+          u.userId
+        )}">➕ Adaugă Prieten</button>`;
+      }
+
+      return `
+        <div class="friend-row-card${u.online ? ' is-online' : ''}">
+          <div class="friend-row-left">
+            ${renderAvatarHtml(u.displayName, u.avatarUrl, 'md')}
+            <div class="friend-name-col">
+              <div class="friend-name-line">${escapeHtml(u.displayName)}</div>
+              ${renderPresenceBadgeHtml(u.online, u.online ? 'online' : 'offline', u.activityLabel)}
+            </div>
+          </div>
+          <div class="friend-row-actions">
+            ${actionHtml}
+            <button type="button" class="btn btn-outline btn-sm js-friend-profile" data-uid="${escapeHtml(
+              u.userId
+            )}">👤 Profil</button>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  container.querySelectorAll('.js-search-add').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const uid = btn.getAttribute('data-uid');
+      btn.disabled = true;
+      triggerFriendRequestAction(uid, () => runFriendSearchNow());
+    });
+  });
+  container.querySelectorAll('.js-search-accept').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const fid = Number(btn.getAttribute('data-fid'));
+      await triggerRespondFriendRequest(fid, true);
+      runFriendSearchNow();
+    });
+  });
+  container.querySelectorAll('.js-friend-profile').forEach((btn) => {
+    btn.addEventListener('click', () => openPublicPlayerProfileModal(btn.getAttribute('data-uid')));
+  });
+}
+
+async function openPublicPlayerProfileModal(targetUserId) {
+  if (!targetUserId || !state.accessToken) return;
+  if (targetUserId === state.user?.id) {
+    openProfileStatsModal('overview');
+    return;
+  }
+
+  publicProfileTitle.textContent = 'Se încarcă...';
+  publicProfileBody.innerHTML = `<p class="settings-hint">Se încarcă profilul jucătorului...</p>`;
+  modalPublicProfile?.classList.remove('hidden');
+
+  try {
+    const resp = await fetch(`/api/stats/player/${encodeURIComponent(targetUserId)}`, {
+      headers: { Authorization: `Bearer ${state.accessToken}` },
+    });
+    const data = await resp.json();
+    if (!data.ok) {
+      publicProfileBody.innerHTML = `<p class="settings-hint">${escapeHtml(
+        data.error || 'Nu s-a putut încărca profilul.'
+      )}</p>`;
+      return;
+    }
+
+    const pl = data.player;
+    const o = data.overview;
+    publicProfileTitle.textContent = pl.displayName;
+
+    const memberSince = pl.createdAt
+      ? new Date(pl.createdAt).toLocaleDateString('ro-RO', {
+          month: 'long',
+          year: 'numeric',
+        })
+      : '';
+
+    const amInLobby = state.room?.status === 'lobby';
+    const alreadyInMyLobby = (state.room?.players || []).some((x) => x.id === pl.userId);
+
+    let heroActionsHtml = '';
+    if (pl.relation === 'friends') {
+      heroActionsHtml = `<span class="mini-chip good-chip">✓ Prietenul tău</span>`;
+      if (amInLobby && pl.online && pl.activity !== 'in_game' && !alreadyInMyLobby) {
+        heroActionsHtml += ` <button type="button" id="btn-pubprof-invite" class="btn btn-primary btn-sm">📨 Invită în Joc</button>`;
+      }
+    } else if (pl.relation === 'none') {
+      heroActionsHtml = `<button type="button" id="btn-pubprof-add" class="btn btn-primary btn-sm">➕ Adaugă Prieten</button>`;
+    } else if (pl.relation === 'outgoing') {
+      heroActionsHtml = `<span class="mini-chip">Cerere de prietenie trimisă</span>`;
+    } else if (pl.relation === 'incoming') {
+      heroActionsHtml = `<button type="button" id="btn-pubprof-accept" class="btn btn-primary btn-sm">✓ Acceptă Cererea</button>`;
+    }
+
+    const vsHtml =
+      data.vsMe && data.vsMe.sharedMatches > 0
+        ? `
+          <div class="settings-section">
+            <h4 class="settings-section-title">⚔️ Palmares Direct: Tu vs. ${escapeHtml(
+              pl.displayName
+            )}</h4>
+            <p class="settings-hint">
+              Meciuri comune: <strong>${data.vsMe.sharedMatches}</strong> &nbsp;·&nbsp;
+              <span class="seat-score pos">Tu înaintea lui: ${data.vsMe.myWinsVsTarget}×</span> &nbsp;·&nbsp;
+              <span class="seat-score neg">El înaintea ta: ${data.vsMe.targetWinsVsMe}×</span>
+            </p>
+          </div>
+        `
+        : '';
+
+    const medals = ['🥇', '🥈', '🥉'];
+    const recentHtml =
+      data.recentMatches && data.recentMatches.length > 0
+        ? data.recentMatches
+            .slice(0, 6)
+            .map((m) => {
+              const dt = new Date(m.createdAt).toLocaleDateString('ro-RO', {
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric',
+              });
+              const med = m.targetPlace ? medals[m.targetPlace - 1] || `#${m.targetPlace}` : '-';
+              const scCls = m.targetScore >= 0 ? 'pos' : 'neg';
+              return `
+                <div class="rival-row">
+                  <span><strong>${med} Locul ${m.targetPlace || '-'}</strong> · <span class="seat-score ${scCls}">${formatSigned(
+                m.targetScore
+              )}p</span></span>
+                  <span class="kpi-sub">${dt} · ${m.numPlayers} jucători</span>
+                </div>
+              `;
+            })
+            .join('')
+        : `<p class="settings-hint">Niciun meci finalizat înregistrat încă.</p>`;
+
+    publicProfileBody.innerHTML = `
+      <div class="public-profile-hero">
+        <div class="public-profile-hero-left">
+          ${renderAvatarHtml(pl.displayName, pl.avatarUrl, 'lg')}
+          <div class="public-profile-meta">
+            <h4>${escapeHtml(pl.displayName)}</h4>
+            ${renderPresenceBadgeHtml(pl.online, pl.activity, pl.activityLabel)}
+            ${memberSince ? `<span class="kpi-sub">Membru din ${escapeHtml(memberSince)}</span>` : ''}
+          </div>
+        </div>
+        <div class="friend-row-actions">${heroActionsHtml}</div>
+      </div>
+
+      ${vsHtml}
+
+      <div class="stats-kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">Meciuri Jucate</span>
+          <span class="kpi-value">${o.totalMatches}</span>
+          <span class="kpi-sub">Podiumuri (Top 3): ${o.podiums}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Locul 1 (Victorii)</span>
+          <span class="kpi-value gold">🏆 ${o.wins}</span>
+          <span class="kpi-sub">Rată câștig: ${o.winRate}%</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Record Puncte / Meci</span>
+          <span class="kpi-value pos">${formatSigned(o.bestScore)}</span>
+          <span class="kpi-sub">Medie: ${formatSigned(o.avgScore)}p</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Serie Maximă Victorii</span>
+          <span class="kpi-value gold">🔥 ${o.bestWinStreak}</span>
+          <span class="kpi-sub">Victorii 0 Exact: 🎯 ${o.zeroWins}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Runde Pe Nevăzute</span>
+          <span class="kpi-value">${o.blindRoundsChosen}</span>
+          <span class="kpi-sub">Alese la dublu (×2)</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">10♣ vs K♥</span>
+          <span class="kpi-value">${o.tenOfClubsTaken} / ${o.kingOfHeartsTaken}</span>
+          <span class="kpi-sub">🍀 10♣ luate / 👑 K♥ încasate</span>
+        </div>
+      </div>
+
+      <div class="evolution-card">
+        <h4 class="settings-section-title">📈 Evoluție Scor (Ultimele ${data.evolution.length} meciuri)</h4>
+        ${buildEvolutionSvg(data.evolution)}
+      </div>
+
+      <div class="settings-section">
+        <h4 class="settings-section-title">📜 Ultimele Partide</h4>
+        <div class="rivals-list">${recentHtml}</div>
+      </div>
+    `;
+
+    document.getElementById('btn-pubprof-add')?.addEventListener('click', (e) => {
+      e.currentTarget.disabled = true;
+      triggerFriendRequestAction(pl.userId, () => openPublicPlayerProfileModal(pl.userId));
+    });
+    document.getElementById('btn-pubprof-accept')?.addEventListener('click', async (e) => {
+      e.currentTarget.disabled = true;
+      await triggerRespondFriendRequest(pl.friendshipId, true);
+      openPublicPlayerProfileModal(pl.userId);
+    });
+    document.getElementById('btn-pubprof-invite')?.addEventListener('click', (e) => {
+      sendGameInviteToFriend(pl.userId, pl.displayName, e.currentTarget);
+    });
+  } catch {
+    publicProfileBody.innerHTML = `<p class="settings-hint">Eroare la încărcarea profilului.</p>`;
+  }
+}
+
+// Evenimente Socket.IO în timp real pentru Prieteni & Pop-up Invitații în Joc
+socket.on('friends:request_received', (payload) => {
+  showToast(`👥 ${payload?.fromNickname || 'Un jucător'} ți-a trimis o cerere de prietenie!`, false);
+  if (state.prefs.soundEnabled) {
+    playEmotePopSound((state.prefs.soundVolume ?? 70) / 100);
+  }
+  refreshFriendsData({ silent: true });
+});
+
+socket.on('friends:accepted', (payload) => {
+  showToast(`🎉 ${payload?.byNickname || 'Un jucător'} a acceptat cererea ta de prietenie!`, false);
+  refreshFriendsData({ silent: true });
+});
+
+socket.on('friends:updated', () => {
+  refreshFriendsData({ silent: true });
+});
+
+socket.on('friends:presence_changed', () => {
+  if (modalFriends && !modalFriends.classList.contains('hidden')) {
+    refreshFriendsData({ silent: true });
+  }
+});
+
+function hideGameInvitePopup() {
+  pendingInviteRoomCode = null;
+  clearTimeout(inviteAutoHideTimer);
+  gameInvitePopup?.classList.add('hidden');
+}
+
+socket.on('room:invite_received', (inv) => {
+  if (!inv?.roomCode) return;
+  // Nu afișăm pop-up peste un meci activ în desfășurare
+  if (state.room?.status === 'in_game') return;
+
+  pendingInviteRoomCode = inv.roomCode;
+  if (invitePopupAvatar) {
+    invitePopupAvatar.innerHTML = renderAvatarHtml(inv.fromNickname, inv.fromAvatarUrl, 'md');
+  }
+  if (invitePopupTitle) {
+    invitePopupTitle.textContent = `${inv.fromNickname} te invită în joc!`;
+  }
+  if (invitePopupSub) {
+    const vis = inv.isPublic ? 'Publică' : 'Privată';
+    invitePopupSub.textContent = `${inv.roomName} · ${inv.playerCount}/${inv.maxPlayers} jucători (${vis})`;
+  }
+  gameInvitePopup?.classList.remove('hidden');
+
+  if (state.prefs.soundEnabled && state.prefs.turnAlert) {
+    playYourTurnAlert((state.prefs.soundVolume ?? 70) / 100);
+  }
+
+  clearTimeout(inviteAutoHideTimer);
+  inviteAutoHideTimer = setTimeout(hideGameInvitePopup, 25000);
+});
+
+btnAcceptGameInvite?.addEventListener('click', () => {
+  const code = pendingInviteRoomCode;
+  hideGameInvitePopup();
+  if (!code) return;
+  modalFriends?.classList.add('hidden');
+  modalPublicProfile?.classList.add('hidden');
+  joinRoomByCode(code);
+});
+
+btnDeclineGameInvite?.addEventListener('click', () => {
+  hideGameInvitePopup();
 });
 
 initAuth();

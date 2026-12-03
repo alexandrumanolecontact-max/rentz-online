@@ -6,7 +6,15 @@ const express = require('express');
 const { Server } = require('socket.io');
 const { RoomManager } = require('./roomManager');
 const { ALLOWED_EMOTES } = require('./rulesConfig');
-const { saveCompletedMatch, getProfileStats } = require('./stats');
+const { saveCompletedMatch, getProfileStats, getPublicPlayerProfile } = require('./stats');
+const {
+  getFriendsOverview,
+  searchUsersForFriendship,
+  sendFriendRequest,
+  respondToFriendRequest,
+  removeFriend,
+  areUsersFriends,
+} = require('./friends');
 const { registerSeoRoutes } = require('./seo');
 const {
   getClientIp,
@@ -203,6 +211,116 @@ app.get('/api/stats/me', statsReadLimiter, async (req, res) => {
   }
 });
 
+app.get('/api/stats/player/:userId', statsReadLimiter, async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const result = await getPublicPlayerProfile({
+      accessToken: token,
+      targetUserId: req.params.userId,
+      getUserPresence,
+    });
+    res.status(result.ok ? 200 : 400).json(result);
+  } catch (_err) {
+    res.status(500).json({ ok: false, error: 'Eroare internă la încărcarea profilului.' });
+  }
+});
+
+app.get('/api/friends', statsReadLimiter, async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const result = await getFriendsOverview({ accessToken: token, getUserPresence });
+    res.status(result.ok ? 200 : 401).json(result);
+  } catch (_err) {
+    res.status(500).json({ ok: false, error: 'Eroare internă la încărcarea prietenilor.' });
+  }
+});
+
+app.get('/api/friends/search', statsReadLimiter, async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const result = await searchUsersForFriendship({
+      accessToken: token,
+      query: req.query.q || '',
+      getUserPresence,
+    });
+    res.status(result.ok ? 200 : 400).json(result);
+  } catch (_err) {
+    res.status(500).json({ ok: false, error: 'Eroare internă la căutarea jucătorilor.' });
+  }
+});
+
+app.post('/api/friends/request', profileWriteLimiter, async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const result = await sendFriendRequest({
+      accessToken: token,
+      targetUserId: req.body?.targetUserId,
+    });
+    if (result.ok) {
+      if (result.autoAccepted) {
+        emitToUser(result.targetUserId, 'friends:accepted', {
+          byNickname: result.sender.displayName,
+        });
+      } else {
+        emitToUser(result.targetUserId, 'friends:request_received', {
+          fromUserId: result.sender.userId,
+          fromNickname: result.sender.displayName,
+          fromAvatarUrl: result.sender.avatarUrl,
+        });
+      }
+      emitToUser(result.sender.userId, 'friends:updated', {});
+    }
+    res.status(result.ok ? 200 : 400).json(result);
+  } catch (_err) {
+    res.status(500).json({ ok: false, error: 'Eroare internă la trimiterea cererii.' });
+  }
+});
+
+app.post('/api/friends/respond', profileWriteLimiter, async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const result = await respondToFriendRequest({
+      accessToken: token,
+      friendshipId: req.body?.friendshipId,
+      accept: Boolean(req.body?.accept),
+    });
+    if (result.ok) {
+      if (result.accepted && result.otherUserId) {
+        emitToUser(result.otherUserId, 'friends:accepted', {
+          byNickname: result.responder?.displayName || 'Un jucător',
+        });
+      } else if (result.otherUserId) {
+        emitToUser(result.otherUserId, 'friends:updated', {});
+      }
+    }
+    res.status(result.ok ? 200 : 400).json(result);
+  } catch (_err) {
+    res.status(500).json({ ok: false, error: 'Eroare internă la procesarea cererii.' });
+  }
+});
+
+app.delete('/api/friends/:id', profileWriteLimiter, async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const result = await removeFriend({
+      accessToken: token,
+      friendshipId: req.params.id,
+    });
+    if (result.ok && result.otherUserId) {
+      emitToUser(result.otherUserId, 'friends:updated', {});
+    }
+    res.status(result.ok ? 200 : 400).json(result);
+  } catch (_err) {
+    res.status(500).json({ ok: false, error: 'Eroare internă la ștergerea prieteniei.' });
+  }
+});
+
 const roomManager = new RoomManager(
   (roomCode) => {
     broadcastRoomState(roomCode);
@@ -247,8 +365,33 @@ function getOnlinePlayersCount() {
   return onlineSocketsByUser.size;
 }
 
+function emitToUser(userId, eventName, payload) {
+  if (!userId) return false;
+  const sockets = onlineSocketsByUser.get(userId);
+  if (!sockets || sockets.size === 0) return false;
+  for (const sid of sockets) {
+    io.to(sid).emit(eventName, payload);
+  }
+  return true;
+}
+
+function getUserPresence(userId) {
+  if (!userId || !onlineSocketsByUser.has(userId)) {
+    return { online: false, activity: 'offline', activityLabel: 'Offline' };
+  }
+  const room = roomManager.getRoomByPlayer(userId);
+  if (room?.status === 'in_game') {
+    return { online: true, activity: 'in_game', activityLabel: 'În meci' };
+  }
+  if (room?.status === 'lobby') {
+    return { online: true, activity: 'in_lobby', activityLabel: 'În lobby' };
+  }
+  return { online: true, activity: 'online', activityLabel: 'Online' };
+}
+
 function broadcastOnlineCount() {
   io.emit('presence:online_count', { count: getOnlinePlayersCount() });
+  io.emit('friends:presence_changed', {});
 }
 
 function broadcastRoomState(roomCode, notice = null) {
@@ -559,6 +702,77 @@ io.on('connection', (socket) => {
         io.to(p.socketId).emit('room:emote', payload);
       }
     }
+    if (typeof ack === 'function') ack({ ok: true });
+  });
+
+  socket.on('room:invite_friend', async (data = {}, ack) => {
+    if (!playerId || !verifiedDisplayName) {
+      if (typeof ack === 'function') ack({ ok: false, error: 'Sesiune neautentificată.' });
+      return;
+    }
+    const targetUserId = typeof data.targetUserId === 'string' ? data.targetUserId.trim() : '';
+    const room = roomManager.getRoomByPlayer(playerId);
+    if (!room || room.status !== 'lobby') {
+      if (typeof ack === 'function') {
+        ack({ ok: false, error: 'Intră mai întâi într-un lobby pentru a invita prieteni la masă.' });
+      }
+      return;
+    }
+    if (room.players.length >= room.maxPlayers) {
+      if (typeof ack === 'function') {
+        ack({ ok: false, error: 'Lobby-ul este deja plin!' });
+      }
+      return;
+    }
+    if (room.players.some((p) => p.id === targetUserId)) {
+      if (typeof ack === 'function') {
+        ack({ ok: false, error: 'Acest prieten se află deja în lobby-ul tău!' });
+      }
+      return;
+    }
+    if (!onlineSocketsByUser.has(targetUserId)) {
+      if (typeof ack === 'function') {
+        ack({ ok: false, error: 'Prietenul nu mai este online în acest moment.' });
+      }
+      return;
+    }
+    const targetRoom = roomManager.getRoomByPlayer(targetUserId);
+    if (targetRoom?.status === 'in_game') {
+      if (typeof ack === 'function') {
+        ack({ ok: false, error: 'Prietenul tău se află deja într-un meci în desfășurare.' });
+      }
+      return;
+    }
+    if (!socketGuard.canInviteFriend(playerId, targetUserId)) {
+      if (typeof ack === 'function') {
+        ack({ ok: false, error: 'Ai trimis deja o invitație acum câteva secunde. Așteaptă puțin!' });
+      }
+      return;
+    }
+
+    const friendsOk = await areUsersFriends({
+      accessToken: latestAccessToken,
+      userA: playerId,
+      userB: targetUserId,
+    });
+    if (!friendsOk) {
+      if (typeof ack === 'function') {
+        ack({ ok: false, error: 'Poți trimite invitații directe doar jucătorilor din lista ta de prieteni.' });
+      }
+      return;
+    }
+
+    emitToUser(targetUserId, 'room:invite_received', {
+      roomCode: room.code,
+      roomName: room.roomName || `Masa lui ${verifiedDisplayName}`,
+      isPublic: Boolean(room.isPublic),
+      playerCount: room.players.length,
+      maxPlayers: room.maxPlayers,
+      fromUserId: playerId,
+      fromNickname: verifiedDisplayName,
+      fromAvatarUrl: verifiedAvatarUrl || null,
+    });
+
     if (typeof ack === 'function') ack({ ok: true });
   });
 

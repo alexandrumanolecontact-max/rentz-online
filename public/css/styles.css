@@ -541,10 +541,6 @@ body {
     gap: 8px;
   }
 
-  .user-pill-actions #btn-open-profile-stats {
-    grid-column: 1 / -1;
-  }
-
   .user-pill-actions .btn {
     width: 100%;
     text-align: center;
@@ -3030,4 +3026,212 @@ body[data-table-theme='noir'] .playing-card.card-back {
   line-height: 1;
   pointer-events: none;
   will-change: transform, opacity;
+}
+
+/* ==================== SISTEM PRIETENI, POP-UP INVITAȚIE & PROFIL PUBLIC ==================== */
+
+.notif-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--crimson);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.game-invite-popup {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, 94vw);
+  z-index: 1950;
+  background: linear-gradient(135deg, rgba(14, 38, 29, 0.98), rgba(10, 24, 18, 0.98));
+  border: 1.5px solid var(--gold-bright);
+  border-radius: 16px;
+  padding: 13px 16px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.68), 0 0 0 3px rgba(247, 214, 131, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  animation: fadeSlideIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.invite-popup-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  flex: 1;
+}
+
+.invite-popup-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.invite-popup-info strong {
+  font-size: 0.96rem;
+  color: var(--gold-bright);
+}
+
+.invite-popup-info span {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.invite-popup-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.friends-list-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.friend-row-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 15px;
+  border-radius: 12px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.friend-row-card.is-online {
+  border-color: rgba(38, 184, 119, 0.42);
+}
+
+.friend-row-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.friend-name-col {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.friend-name-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+  font-size: 0.98rem;
+  color: var(--text-main);
+}
+
+.presence-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.presence-badge.online {
+  color: #6df2b0;
+}
+
+.presence-badge.in_lobby,
+.presence-badge.in_game {
+  color: var(--gold-bright);
+}
+
+.presence-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.presence-badge.online .presence-dot {
+  background: #3be898;
+  box-shadow: 0 0 6px rgba(59, 232, 152, 0.8);
+}
+
+.presence-badge.in_lobby .presence-dot,
+.presence-badge.in_game .presence-dot {
+  background: var(--gold-bright);
+}
+
+.friend-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.friend-search-bar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.public-profile-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.26);
+  border: 1px solid var(--border-gold);
+}
+
+.public-profile-hero-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.public-profile-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.public-profile-meta h4 {
+  font-size: 1.25rem;
+  color: var(--gold-bright);
+}
+
+.btn-profile-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: rgba(234, 191, 96, 0.45);
+  text-underline-offset: 3px;
+}
+
+.btn-profile-link:hover {
+  color: var(--gold-bright);
 }
