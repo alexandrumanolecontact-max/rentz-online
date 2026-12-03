@@ -37,6 +37,12 @@ function isValidUuid(str) {
 async function saveCompletedMatch(room, summary) {
   if (!isAuthConfigured() || !room || !summary) return { ok: false, skipped: true };
 
+  // Meciurile solo de antrenament (1 singur om + boți) nu se înregistrează în Clasamentul Competitiv Global
+  const realHumansCount = (summary.players || []).filter((sp) => !sp.wasBot).length;
+  if (realHumansCount < 2) {
+    return { ok: false, skipped: true, reason: 'solo_bot_practice' };
+  }
+
   const serviceClient = createServiceClient();
   if (!serviceClient) {
     console.warn(

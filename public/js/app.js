@@ -169,6 +169,8 @@ const lobbyRulesStrip = document.getElementById('lobby-rules-strip');
 const lobbyRoomCode = document.getElementById('lobby-room-code');
 const lobbyInviteHint = document.getElementById('lobby-invite-hint');
 const btnCopyCode = document.getElementById('btn-copy-code');
+const lobbyBotsToolbar = document.getElementById('lobby-bots-toolbar');
+const btnAddLobbyBot = document.getElementById('btn-add-lobby-bot');
 const lobbyPlayersGrid = document.getElementById('lobby-players-grid');
 const lobbyStatusMsg = document.getElementById('lobby-status-msg');
 const btnToggleReady = document.getElementById('btn-toggle-ready');
@@ -223,13 +225,16 @@ function escapeHtml(str) {
   return div.innerHTML;
 }
 
-function renderAvatarHtml(nickname, avatarUrl, size = 'xs') {
-  const initial = (nickname || '?').trim().charAt(0).toUpperCase() || '?';
+function renderAvatarHtml(nickname, avatarUrl, size = 'xs', isBot = false) {
   if (avatarUrl && /^https?:\/\//i.test(avatarUrl)) {
     return `<img src="${escapeHtml(
       avatarUrl
     )}" alt="" class="player-avatar player-avatar-${size}" />`;
   }
+  if (isBot) {
+    return `<span class="player-avatar player-avatar-${size} player-avatar-bot" aria-hidden="true">🤖</span>`;
+  }
+  const initial = (nickname || '?').trim().charAt(0).toUpperCase() || '?';
   return `<span class="player-avatar player-avatar-${size}">${escapeHtml(initial)}</span>`;
 }
 
@@ -794,7 +799,7 @@ function renderPublicRoomsList(rooms) {
   publicRoomsListEl.innerHTML = state.publicRooms
     .map((r) => {
       const avatarsHtml = (r.players || [])
-        .map((p) => renderAvatarHtml(p.nickname, p.avatarUrl, 'xs'))
+        .map((p) => renderAvatarHtml(p.nickname, p.avatarUrl, 'xs', Boolean(p.isBot)))
         .join('');
       const joinBtnHtml = r.isFull
         ? `<button type="button" class="btn btn-ghost btn-sm" disabled>Masă plină</button>`
@@ -1005,6 +1010,16 @@ btnLeaveLobby.addEventListener('click', () => {
   });
 });
 
+btnAddLobbyBot?.addEventListener('click', () => {
+  btnAddLobbyBot.disabled = true;
+  socket.emit('room:add_bot', {}, (res) => {
+    btnAddLobbyBot.disabled = false;
+    if (!res || !res.ok) {
+      showToast(res?.error || 'Nu s-a putut adăuga botul.', true);
+    }
+  });
+});
+
 btnToggleReady.addEventListener('click', () => {
   socket.emit('room:ready', {}, (res) => {
     if (res && !res.ok) {
@@ -1048,6 +1063,15 @@ function renderLobby(room) {
       : `(minim ${room.minPlayers})`;
   lobbyCountBadge.textContent = `Jucători: ${room.players.length} / ${room.maxPlayers} ${countSuffix}`;
 
+  if (lobbyBotsToolbar) {
+    lobbyBotsToolbar.classList.toggle('hidden', !amIHost);
+  }
+  if (btnAddLobbyBot) {
+    const isFull = room.players.length >= room.maxPlayers;
+    btnAddLobbyBot.disabled = isFull;
+    btnAddLobbyBot.textContent = isFull ? 'Masă completă' : '🤖 + Adaugă Bot';
+  }
+
   lobbyPlayersGrid.innerHTML = '';
   for (let i = 0; i < room.maxPlayers; i++) {
     const p = room.players[i];
@@ -1056,17 +1080,19 @@ function renderLobby(room) {
     if (p) {
       seat.className = `lobby-seat${p.ready ? ' ready' : ''}`;
       const isMe = p.id === myId;
+      const kickTitle = p.isBot ? 'Elimină Botul' : 'Elimină din lobby';
       const kickBtnHtml =
         amIHost && !isMe
           ? `<button type="button" class="btn-kick-seat js-kick-player" data-player-id="${escapeHtml(
               p.id
-            )}" title="Elimină din lobby">✕</button>`
+            )}" title="${kickTitle}">✕</button>`
           : '';
       seat.innerHTML = `
         <div class="seat-user">
-          ${renderAvatarHtml(p.nickname, p.avatarUrl, 'md')}
+          ${renderAvatarHtml(p.nickname, p.avatarUrl, 'md', Boolean(p.isBot))}
           <span class="seat-name">${escapeHtml(p.nickname)}${isMe ? ' (Tu)' : ''}</span>
           ${p.isHost ? '<span class="tag-badge">Host</span>' : ''}
+          ${p.isBot ? '<span class="mini-chip bot-chip">Smart AI</span>' : ''}
         </div>
         <div class="lobby-seat-actions">
           <span class="ready-pill ${p.ready ? 'is-ready' : 'not-ready'}">
@@ -1271,7 +1297,7 @@ function renderGame(room) {
     seatEl.innerHTML = `
       <div class="seat-top-line">
         <span class="inline-user-cell">
-          ${renderAvatarHtml(opp.nickname, opp.avatarUrl, 'xs')}
+          ${renderAvatarHtml(opp.nickname, opp.avatarUrl, 'xs', Boolean(opp.isBot))}
           <span>${escapeHtml(opp.nickname)}</span>
         </span>
         <span class="seat-score ${scoreClass}">${opp.score}p</span>

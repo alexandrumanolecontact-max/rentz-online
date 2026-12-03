@@ -756,6 +756,35 @@ body {
   vertical-align: middle;
 }
 
+.player-avatar-bot {
+  background: rgba(114, 168, 255, 0.18);
+  border-color: rgba(114, 168, 255, 0.55);
+  color: #cfe1ff;
+}
+
+.seats-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lobby-bots-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-subtle);
+}
+
+.lobby-bots-hint {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
 .player-avatar-xxs {
   width: 18px;
   height: 18px;

@@ -748,6 +748,105 @@ async function runTests() {
   assert.strictEqual(guard.canCreateRoom('u1'), true);
   assert.strictEqual(guard.canCreateRoom('u1'), false, 'Spam-ul la creare camere trebuie limitat!');
 
+  console.log('15. Verificare Adaugare Boti in Lobby (pornire in 1 sau 2 oameni) + Tactica Smart AI (K♥, 10♣, Rentz)...');
+  const {
+    chooseBotSubgame,
+    chooseBotTrickCard,
+    chooseBotRentzCard,
+  } = require('../server/botAI');
+
+  // A) Lobby: 1 singur om adauga 2 Boti, da Ready -> meciul porneste direct!
+  const rmSolo = new RoomManager();
+  rmSolo.createRoom('h1', 'SoloHost', 'sh1');
+  const soloCode = rmSolo.getRoomByPlayer('h1').code;
+  const addB1 = rmSolo.addBotToLobby('h1');
+  const addB2 = rmSolo.addBotToLobby('h1');
+  assert.strictEqual(addB1.ok, true);
+  assert.strictEqual(addB2.ok, true);
+  assert.strictEqual(rmSolo.rooms.get(soloCode).players.length, 3);
+
+  const soloStart = rmSolo.toggleReady('h1');
+  assert.strictEqual(soloStart.started, true, 'Cu 2 Boti Ready in lobby, cand Hostul da Ready meciul trebuie sa inceapa imediat!');
+  rmSolo.rooms.get(soloCode).game.destroy();
+
+  // Daca singurul om iese din camera cu Boti, camera se sterge complet fara zombie bots
+  rmSolo.leaveRoom('h1');
+  assert.strictEqual(rmSolo.rooms.has(soloCode), false, 'Camera doar cu Boti ramasi trebuie stearsa automat!');
+
+  // B) Tactica AI la Popa de Inima Rosie: defosare K♥ pe sicana + aruncare K♥ sub A♥!
+  const aiGame = new RentzGame(players);
+  aiGame.chooseBlindMode('p1', false);
+  aiGame.chooseSubgame('p1', 'king_of_hearts');
+
+  // p2 nu are pica (are K♥, 8♣, 7♦) cand p1 deschide cu 9♠ -> Botul TREBUIE sa scape imediat de K♥!
+  aiGame.currentTurnPlayerId = 'p2';
+  aiGame.currentTrick = [
+    { playerId: 'p1', nickname: 'Ana', card: { id: 'spades_9', suit: 'spades', value: 9, label: '9', symbol: '♠' } },
+  ];
+  aiGame.hands['p2'] = [
+    { id: 'hearts_13', suit: 'hearts', value: 13, label: 'K', symbol: '♥' },
+    { id: 'clubs_8', suit: 'clubs', value: 8, label: '8', symbol: '♣' },
+    { id: 'diamonds_7', suit: 'diamonds', value: 7, label: '7', symbol: '♦' },
+  ];
+  assert.strictEqual(chooseBotTrickCard(aiGame, 'p2'), 'hearts_13', 'Pe sicana la K♥, Botul trebuie sa arunce imediat Popa de Inima Rosie!');
+
+  // Cand p1 deschide cu A♥, iar p2 are K♥ si 8♥ -> Botul arunca K♥ direct sub A♥!
+  aiGame.currentTrick = [
+    { playerId: 'p1', nickname: 'Ana', card: { id: 'hearts_14', suit: 'hearts', value: 14, label: 'A', symbol: '♥' } },
+  ];
+  aiGame.hands['p2'] = [
+    { id: 'hearts_13', suit: 'hearts', value: 13, label: 'K', symbol: '♥' },
+    { id: 'hearts_8', suit: 'hearts', value: 8, label: '8', symbol: '♥' },
+  ];
+  assert.strictEqual(chooseBotTrickCard(aiGame, 'p2'), 'hearts_13', 'Sub A♥ de pe masa, Botul trebuie sa scape de K♥!');
+
+  // C) Tactica AI la Totale Plus: pe sicana NU face niciodata cadou 10♣ adversarului!
+  aiGame.currentSubgame = { id: 'totals_plus', name: 'Totale Plus', type: 'positive', mode: 'tricks' };
+  aiGame.currentTrick = [
+    { playerId: 'p1', nickname: 'Ana', card: { id: 'spades_14', suit: 'spades', value: 14, label: 'A', symbol: '♠' } },
+  ];
+  aiGame.hands['p2'] = [
+    { id: 'clubs_10', suit: 'clubs', value: 10, label: '10', symbol: '♣' },
+    { id: 'hearts_8', suit: 'hearts', value: 8, label: '8', symbol: '♥' },
+  ];
+  assert.strictEqual(chooseBotTrickCard(aiGame, 'p2'), 'hearts_8', 'La Totale Plus, Botul NU are voie sa faca cadou 10♣ pe sicana!');
+
+  // D) Tactica AI la alegerea sub-jocului pe mana monstruoasa pozitiva
+  aiGame.hands['p2'] = [
+    { id: 'clubs_14', suit: 'clubs', value: 14, label: 'A', symbol: '♣' },
+    { id: 'clubs_13', suit: 'clubs', value: 13, label: 'K', symbol: '♣' },
+    { id: 'clubs_10', suit: 'clubs', value: 10, label: '10', symbol: '♣' },
+    { id: 'diamonds_14', suit: 'diamonds', value: 14, label: 'A', symbol: '♦' },
+    { id: 'diamonds_13', suit: 'diamonds', value: 13, label: 'K', symbol: '♦' },
+    { id: 'diamonds_12', suit: 'diamonds', value: 12, label: 'Q', symbol: '♦' },
+    { id: 'spades_14', suit: 'spades', value: 14, label: 'A', symbol: '♠' },
+    { id: 'hearts_14', suit: 'hearts', value: 14, label: 'A', symbol: '♥' },
+  ];
+  const smartPickedSub = chooseBotSubgame(aiGame, 'p2');
+  assert(
+    ['totals_plus', 'ten_of_clubs', 'whist'].includes(smartPickedSub),
+    `Pe o mana plina de Asi si 10♣ protejat, Botul trebuie sa aleaga un joc pozitiv puternic (a ales ${smartPickedSub})!`
+  );
+
+  // E) Tactica AI la sub-jocul Rentz: deschide culoarea unde are coada lunga, NU culoarea unde J este sec!
+  aiGame.currentSubgame = { id: 'rentz', name: 'Rentz', type: 'positive', mode: 'rentz' };
+  aiGame.phase = 'playing_rentz';
+  aiGame.rentzBoard = { spades: null, hearts: null, clubs: null, diamonds: null };
+  aiGame.currentTurnPlayerId = 'p2';
+  aiGame.hands['p2'] = [
+    { id: 'diamonds_11', suit: 'diamonds', value: 11, label: 'J', symbol: '♦' }, // J♦ sec (ajuta doar adversarii!)
+    { id: 'clubs_11', suit: 'clubs', value: 11, label: 'J', symbol: '♣' },       // J♣ cu 10♣, 8♣, 7♣ in spate!
+    { id: 'clubs_10', suit: 'clubs', value: 10, label: '10', symbol: '♣' },
+    { id: 'clubs_8', suit: 'clubs', value: 8, label: '8', symbol: '♣' },
+    { id: 'clubs_7', suit: 'clubs', value: 7, label: '7', symbol: '♣' },
+  ];
+  assert.strictEqual(
+    chooseBotRentzCard(aiGame, 'p2'),
+    'clubs_11',
+    'La Rentz, Botul trebuie sa deschida culoarea unde are carti de deblocat si sa tina J♦ sec ca blocaj!'
+  );
+  aiGame.destroy();
+
   io.close();
   await new Promise((resolve) => server.close(resolve));
 

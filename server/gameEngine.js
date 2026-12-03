@@ -11,6 +11,13 @@ const {
   SHORT_PRESET_SUBGAME_IDS,
 } = require('./rulesConfig');
 const { createDeck, shuffleDeck, sortHand } = require('./deck');
+const {
+  chooseBotBlindDecision,
+  chooseBotSubgame,
+  decideBotRentzRefusal,
+  chooseBotTrickCard,
+  chooseBotRentzCard,
+} = require('./botAI');
 
 class RentzGame {
   /**
@@ -228,7 +235,8 @@ class RentzGame {
       this.botTimer = setTimeout(() => {
         this.botTimer = null;
         if (this.phase === 'deciding_blind' && this.isSeatAutomated(this.chooserId)) {
-          this.chooseBlindMode(this.chooserId, false, { automated: true });
+          const playBlind = chooseBotBlindDecision(this, this.chooserId);
+          this.chooseBlindMode(this.chooserId, playBlind, { automated: true });
           this.onStateChange();
         }
       }, TIMERS.BOT_ACTION_DELAY_MS);
@@ -239,10 +247,9 @@ class RentzGame {
       this.botTimer = setTimeout(() => {
         this.botTimer = null;
         if (this.phase === 'choosing_subgame' && this.isSeatAutomated(this.chooserId)) {
-          const avail = this.availableSubgames[this.chooserId] || [];
-          if (avail.length > 0) {
-            const randomSub = avail[crypto.randomInt(0, avail.length)];
-            this.chooseSubgame(this.chooserId, randomSub, { automated: true });
+          const bestSub = chooseBotSubgame(this, this.chooserId);
+          if (bestSub) {
+            this.chooseSubgame(this.chooserId, bestSub, { automated: true });
             this.onStateChange();
           }
         }
@@ -260,7 +267,8 @@ class RentzGame {
       this.botTimer = setTimeout(() => {
         this.botTimer = null;
         if (this.phase === 'checking_rentz_refusal' && this.currentTurnPlayerId === targetId) {
-          this.decideRentzRefusal(targetId, false, { automated: true });
+          const shouldRefuse = decideBotRentzRefusal(this, targetId);
+          this.decideRentzRefusal(targetId, shouldRefuse, { automated: true });
           this.onStateChange();
         }
       }, TIMERS.BOT_ACTION_DELAY_MS);
@@ -279,8 +287,8 @@ class RentzGame {
         if (this.currentTurnPlayerId === targetId && this.isSeatAutomated(targetId)) {
           const meta = this.seatMeta[targetId];
           const p = this.getPlayerById(targetId);
-          const tag = meta?.isBot ? `${p.nickname} (Bot)` : `${p.nickname} (AFK Bot)`;
-          this.executeRandomMoveForSeat(targetId, `🤖 ${tag} a jucat o carte`);
+          const tag = meta?.isBot ? p.nickname : `${p.nickname} (AFK Bot)`;
+          this.executeSmartMoveForSeat(targetId, `🤖 ${tag} a jucat o carte`);
           this.onStateChange();
         }
       }, TIMERS.BOT_ACTION_DELAY_MS);
@@ -391,6 +399,37 @@ class RentzGame {
       this.turnTimer = null;
       this.handleTurnTimeout();
     }, totalTimeoutMs);
+  }
+
+  executeSmartMoveForSeat(playerId, bannerPrefix = null) {
+    if (this.phase === 'playing_tricks') {
+      const chosenCardId = chooseBotTrickCard(this, playerId);
+      if (!chosenCardId) return false;
+      const prevTrickLen = this.currentTrick.length;
+      const res = this.playTrickCard(playerId, chosenCardId, { automated: true });
+      if (
+        res.ok &&
+        bannerPrefix &&
+        prevTrickLen + 1 < this.numPlayers &&
+        this.phase === 'playing_tricks'
+      ) {
+        const nextPlayer = this.getPlayerById(this.currentTurnPlayerId);
+        this.statusBanner = `${bannerPrefix} — Rândul lui ${nextPlayer.nickname}`;
+      }
+      return res.ok;
+    }
+
+    if (this.phase === 'playing_rentz') {
+      const chosenCardId = chooseBotRentzCard(this, playerId);
+      if (chosenCardId) {
+        const res = this.playRentzCard(playerId, chosenCardId, { automated: true });
+        return res.ok;
+      }
+      const res = this.passRentzTurn(playerId, { automated: true });
+      return res.ok;
+    }
+
+    return false;
   }
 
   executeRandomMoveForSeat(playerId, bannerPrefix = null) {

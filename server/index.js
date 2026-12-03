@@ -526,6 +526,21 @@ io.on('connection', (socket) => {
     if (typeof ack === 'function') ack({ ok: true });
   });
 
+  socket.on('room:add_bot', (_data = {}, ack) => {
+    if (!playerId) {
+      if (typeof ack === 'function') ack({ ok: false, error: 'Sesiune neautentificată.' });
+      return;
+    }
+    const res = roomManager.addBotToLobby(playerId);
+    if (!res.ok) {
+      if (typeof ack === 'function') ack({ ok: false, error: res.error });
+      return;
+    }
+    broadcastRoomState(res.room.code);
+    broadcastPublicRooms();
+    if (typeof ack === 'function') ack({ ok: true, botName: res.botName });
+  });
+
   socket.on('room:kick', (data = {}, ack) => {
     if (!playerId) {
       if (typeof ack === 'function') ack({ ok: false, error: 'Sesiune neautentificată.' });
@@ -541,7 +556,8 @@ io.on('connection', (socket) => {
         message: 'Ai fost eliminat din lobby de către Host.',
       });
     }
-    broadcastRoomState(res.room.code, `${res.kickedNickname} a fost scos din lobby.`);
+    const noticeMsg = res.wasBot ? null : `${res.kickedNickname} a fost scos din lobby.`;
+    broadcastRoomState(res.room.code, noticeMsg);
     broadcastPublicRooms();
     if (typeof ack === 'function') ack({ ok: true });
   });

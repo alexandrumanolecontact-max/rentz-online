@@ -6,6 +6,13 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 6;
 const MAX_ACTIVE_ROOMS = 250;
 const STALE_LOBBY_TTL_MS = 45 * 60 * 1000; // 45 minute inactivitate în lobby
+const BOT_ROSTER_NAMES = [
+  'Bot Tudor',
+  'Bot Victor',
+  'Bot Radu',
+  'Bot Mircea',
+  'Bot Elena',
+];
 
 class RoomManager {
   /**
@@ -285,13 +292,56 @@ class RoomManager {
     const canAutoStart =
       room.players.length >= room.minPlayers &&
       room.players.length <= room.maxPlayers &&
-      room.players.every((p) => p.ready && p.connected);
+      room.players.every((p) => p.ready && (p.connected || p.isBot));
 
     if (canAutoStart) {
       this.startGame(room);
     }
 
     return { ok: true, room, started: room.status === 'in_game' };
+  }
+
+  addBotToLobby(hostId) {
+    const room = this.getRoomByPlayer(hostId);
+    if (!room) {
+      return { ok: false, error: 'Nu te afli în nicio cameră.' };
+    }
+    if (room.status !== 'lobby') {
+      return { ok: false, error: 'Boții pot fi adăugați doar în lobby, înainte de începerea partidei.' };
+    }
+    if (room.hostId !== hostId) {
+      return { ok: false, error: 'Doar Host-ul camerei poate adăuga Boți.' };
+    }
+    if (room.players.length >= room.maxPlayers) {
+      return { ok: false, error: `Camera este deja plină (${room.maxPlayers} / ${room.maxPlayers}).` };
+    }
+
+    const existingLower = new Set(room.players.map((p) => p.nickname.toLowerCase()));
+    let botName = BOT_ROSTER_NAMES.find((n) => !existingLower.has(n.toLowerCase()));
+    if (!botName) {
+      botName = `Bot AI ${room.players.length}`;
+    }
+
+    const botId = `bot_${crypto.randomBytes(4).toString('hex')}`;
+    room.players.push({
+      id: botId,
+      nickname: botName,
+      avatarUrl: null,
+      socketId: null,
+      accessToken: '',
+      isBot: true,
+      isLobbyBot: true,
+      ready: true,
+      connected: true,
+    });
+    room.lastActivityAt = Date.now();
+
+    // Resetăm starea Ready doar pentru jucătorii umani ca meciul să pornească doar când apasă ei Ready
+    for (const p of room.players) {
+      if (!p.isBot) p.ready = false;
+    }
+
+    return { ok: true, room, botId, botName };
   }
 
   updateRoomSettings(hostId, updates = {}) {
@@ -363,7 +413,7 @@ class RoomManager {
 
     if (rulesChanged) {
       for (const p of room.players) {
-        p.ready = false;
+        if (!p.isBot) p.ready = false;
       }
     }
 
@@ -393,14 +443,16 @@ class RoomManager {
     this.clearDisconnectTimer(targetPlayerId);
     this.playerRoomMap.delete(targetPlayerId);
     room.players = room.players.filter((p) => p.id !== targetPlayerId);
+    room.lastActivityAt = Date.now();
 
     for (const p of room.players) {
-      p.ready = false;
+      if (!p.isBot) p.ready = false;
     }
 
     return {
       ok: true,
       room,
+      wasBot: Boolean(target.isBot),
       kickedSocketId: target.socketId,
       kickedNickname: target.nickname,
     };
@@ -435,8 +487,15 @@ class RoomManager {
     room.game.destroy();
     room.game = null;
     room.status = 'lobby';
-    // Eliminăm boții (jucătorii ieșiți voluntar) și jucătorii deconectați definitiv, și resetăm starea Ready
+    room.lastActivityAt = Date.now();
+
+    // Păstrăm boții adăugați intenționat în lobby (gata pentru revanșă) și eliminăm boții rezultați din abandon + deconectații
     room.players = room.players.filter((p) => {
+      if (p.isLobbyBot) {
+        p.ready = true;
+        p.connected = true;
+        return true;
+      }
       if (p.isBot || !p.connected) {
         this.playerRoomMap.delete(p.id);
         return false;
@@ -445,13 +504,14 @@ class RoomManager {
       return true;
     });
 
-    if (room.players.length === 0) {
+    if (!room.players.some((p) => !p.isBot)) {
       this.rooms.delete(room.code);
       return { ok: true, deleted: true };
     }
 
-    if (!room.players.some((p) => p.id === room.hostId)) {
-      room.hostId = room.players[0].id;
+    if (!room.players.some((p) => p.id === room.hostId && !p.isBot)) {
+      const nextHuman = room.players.find((p) => !p.isBot);
+      if (nextHuman) room.hostId = nextHuman.id;
     }
 
     return { ok: true, room };
@@ -468,16 +528,18 @@ class RoomManager {
 
     if (room.status === 'lobby') {
       room.players = room.players.filter((p) => p.id !== playerId);
-      // Resetăm starea ready când se schimbă componența camerei ca să nu pornească accidental
-      for (const p of room.players) {
-        p.ready = false;
-      }
-      if (room.players.length === 0) {
+      // Dacă nu a mai rămas niciun jucător uman în lobby, ștergem camera (inclusiv boții din ea)
+      if (!room.players.some((p) => !p.isBot)) {
         this.rooms.delete(code);
         return { code, deleted: true };
       }
+      // Resetăm starea ready doar la jucătorii umani când se schimbă componența camerei
+      for (const p of room.players) {
+        if (!p.isBot) p.ready = false;
+      }
       if (room.hostId === playerId) {
-        room.hostId = room.players[0].id;
+        const nextHuman = room.players.find((p) => !p.isBot);
+        if (nextHuman) room.hostId = nextHuman.id;
       }
       return { code, room };
     }
@@ -590,6 +652,7 @@ class RoomManager {
         players: room.players.map((p) => ({
           nickname: p.nickname,
           avatarUrl: p.avatarUrl || null,
+          isBot: Boolean(p.isBot),
           ready: p.ready,
         })),
         settings: { ...(room.settings || {}) },
@@ -651,6 +714,7 @@ class RoomManager {
         id: p.id,
         nickname: p.nickname,
         avatarUrl: p.avatarUrl || null,
+        isBot: Boolean(p.isBot),
         ready: p.ready,
         connected: p.connected,
         isHost: p.id === room.hostId,
