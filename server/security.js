@@ -150,6 +150,7 @@ class SocketSecurityGuard {
     disconnectThreshold = 65,
     roomCreateWindowMs = 60 * 1000,
     maxRoomCreatesPerWindow = 4,
+    emoteCooldownMs = 1800,
   } = {}) {
     this.maxSocketsPerIp = maxSocketsPerIp;
     this.eventWindowMs = eventWindowMs;
@@ -157,15 +158,22 @@ class SocketSecurityGuard {
     this.disconnectThreshold = disconnectThreshold;
     this.roomCreateWindowMs = roomCreateWindowMs;
     this.maxRoomCreatesPerWindow = maxRoomCreatesPerWindow;
+    this.emoteCooldownMs = emoteCooldownMs;
 
     this.ipCounts = new Map(); // ip -> count
     this.roomCreateBuckets = new Map(); // userId -> { count, resetAt }
+    this.emoteNextAllowedAt = new Map(); // userId -> timestamp
 
     const cleanupTimer = setInterval(() => {
       const now = Date.now();
       for (const [uid, entry] of this.roomCreateBuckets.entries()) {
         if (now >= entry.resetAt) {
           this.roomCreateBuckets.delete(uid);
+        }
+      }
+      for (const [uid, allowedAt] of this.emoteNextAllowedAt.entries()) {
+        if (now >= allowedAt) {
+          this.emoteNextAllowedAt.delete(uid);
         }
       }
     }, 60 * 1000);
@@ -230,6 +238,17 @@ class SocketSecurityGuard {
       return false;
     }
     entry.count += 1;
+    return true;
+  }
+
+  canSendEmote(userId) {
+    if (!userId) return false;
+    const now = Date.now();
+    const nextAllowed = this.emoteNextAllowedAt.get(userId) || 0;
+    if (now < nextAllowed) {
+      return false;
+    }
+    this.emoteNextAllowedAt.set(userId, now + this.emoteCooldownMs);
     return true;
   }
 }

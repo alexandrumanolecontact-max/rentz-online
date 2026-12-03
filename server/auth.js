@@ -179,6 +179,7 @@ function sanitizePreferences(raw) {
     confirmCardPlay: src.confirmCardPlay === 'double' ? 'double' : 'single',
     handSort: src.handSort === 'desc' ? 'desc' : 'asc',
     smoothAnimations: src.smoothAnimations !== false,
+    emotesEnabled: src.emotesEnabled !== false,
     tableTheme: validThemes.includes(src.tableTheme) ? src.tableTheme : 'emerald',
   };
 }

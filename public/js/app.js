@@ -8,6 +8,7 @@ import {
 import {
   playCardTapSound,
   playCountdownTick,
+  playEmotePopSound,
   playYourTurnAlert,
   triggerTurnVibration,
 } from './sound.js';
@@ -16,6 +17,7 @@ import {
   clearAllCardAnimations,
   recordHandCardOrigin,
   scheduleTrickCollectSweep,
+  spawnFloatingEmoteBubble,
 } from './animations.js';
 
 const LOCAL_PREFS_KEY = 'rentz_user_prefs';
@@ -31,6 +33,7 @@ function loadLocalPrefs() {
       confirmCardPlay: parsed.confirmCardPlay === 'double' ? 'double' : 'single',
       handSort: parsed.handSort === 'desc' ? 'desc' : 'asc',
       smoothAnimations: parsed.smoothAnimations !== false,
+      emotesEnabled: parsed.emotesEnabled !== false,
       tableTheme: parsed.tableTheme || 'emerald',
     };
   } catch {
@@ -42,6 +45,7 @@ function loadLocalPrefs() {
       confirmCardPlay: 'single',
       handSort: 'asc',
       smoothAnimations: true,
+      emotesEnabled: true,
       tableTheme: 'emerald',
     };
   }
@@ -353,6 +357,7 @@ function applyUserPreferences(serverPrefs) {
   };
   localStorage.setItem(LOCAL_PREFS_KEY, JSON.stringify(state.prefs));
   document.body.dataset.tableTheme = state.prefs.tableTheme || 'emerald';
+  syncSettingsPreferencesControls();
 }
 
 function emitSessionInit() {
@@ -412,6 +417,21 @@ socket.on('rooms:public_list', (rooms) => {
 socket.on('presence:online_count', (data) => {
   if (typeof data?.count === 'number') {
     renderOnlineCount(data.count);
+  }
+});
+
+socket.on('room:emote', (payload) => {
+  if (!payload?.playerId || !payload?.emoji) return;
+  if (state.prefs.emotesEnabled === false) return;
+  const inLobby = state.room?.status === 'lobby';
+  spawnFloatingEmoteBubble({
+    playerId: payload.playerId,
+    myUserId: state.user?.id,
+    emoji: payload.emoji,
+    inLobby,
+  });
+  if (state.prefs.soundEnabled) {
+    playEmotePopSound((state.prefs.soundVolume ?? 70) / 100);
   }
 });
 
@@ -1079,6 +1099,7 @@ function renderLobby(room) {
 
     if (p) {
       seat.className = `lobby-seat${p.ready ? ' ready' : ''}`;
+      seat.dataset.lobbySeatId = p.id;
       const isMe = p.id === myId;
       const kickTitle = p.isBot ? 'Elimină Botul' : 'Elimină din lobby';
       const kickBtnHtml =
@@ -2500,6 +2521,7 @@ function syncSettingsPreferencesControls() {
   const chkAlert = document.getElementById('chk-pref-turn-alert');
   const chkVib = document.getElementById('chk-pref-vibrate');
   const chkAnim = document.getElementById('chk-pref-animations');
+  const chkEmotes = document.getElementById('chk-pref-emotes');
 
   if (chkSound) chkSound.checked = Boolean(p.soundEnabled);
   if (rngVol) rngVol.value = String(p.soundVolume ?? 70);
@@ -2507,6 +2529,11 @@ function syncSettingsPreferencesControls() {
   if (chkAlert) chkAlert.checked = Boolean(p.turnAlert);
   if (chkVib) chkVib.checked = Boolean(p.vibrateOnTurn);
   if (chkAnim) chkAnim.checked = p.smoothAnimations !== false;
+  if (chkEmotes) chkEmotes.checked = p.emotesEnabled !== false;
+
+  const hideEmoteControls = p.emotesEnabled === false;
+  document.getElementById('game-emote-wrap')?.classList.toggle('hidden', hideEmoteControls);
+  document.getElementById('lobby-emote-wrap')?.classList.toggle('hidden', hideEmoteControls);
 }
 
 let savePrefsTimeout = null;
@@ -2561,6 +2588,50 @@ document.querySelectorAll('[data-pref-theme]').forEach((btn) => {
 
 document.getElementById('chk-pref-animations')?.addEventListener('change', (e) => {
   updatePreference({ smoothAnimations: e.target.checked });
+});
+
+document.getElementById('chk-pref-emotes')?.addEventListener('change', (e) => {
+  updatePreference({ emotesEnabled: e.target.checked });
+});
+
+function setupEmoteControl(triggerId, trayId) {
+  const triggerBtn = document.getElementById(triggerId);
+  const trayEl = document.getElementById(trayId);
+  if (!triggerBtn || !trayEl) return;
+
+  triggerBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const willOpen = trayEl.classList.contains('hidden');
+    document.querySelectorAll('.emote-picker-tray').forEach((t) => t.classList.add('hidden'));
+    if (willOpen) {
+      trayEl.classList.remove('hidden');
+    }
+  });
+
+  trayEl.querySelectorAll('.emote-opt-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const emoji = btn.getAttribute('data-emote');
+      trayEl.classList.add('hidden');
+      if (!emoji) return;
+      triggerBtn.disabled = true;
+      setTimeout(() => {
+        triggerBtn.disabled = false;
+      }, 1800);
+      socket.emit('room:emote', { emoji }, (res) => {
+        if (res && !res.ok && !res.cooldown) {
+          showToast(res.error || 'Nu s-a putut trimite reacția.', true);
+        }
+      });
+    });
+  });
+}
+
+setupEmoteControl('btn-game-emote', 'game-emote-tray');
+setupEmoteControl('btn-lobby-emote', 'lobby-emote-tray');
+
+document.addEventListener('click', () => {
+  document.querySelectorAll('.emote-picker-tray').forEach((t) => t.classList.add('hidden'));
 });
 
 document.getElementById('chk-pref-sound')?.addEventListener('change', (e) => {

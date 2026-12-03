@@ -198,6 +198,8 @@ const TIMERS = {
 
 const ALLOWED_TURN_SECONDS = [15, 20, 30, 45];
 
+const ALLOWED_EMOTES = ['😂', '😱', '🔥', '👏', '💔', '😎', '🤔', '😭'];
+
 const SHORT_PRESET_SUBGAME_IDS = [
   'king_of_hearts',
   'totals_minus',
@@ -219,5 +221,6 @@ module.exports = {
   SUBGAMES,
   TIMERS,
   ALLOWED_TURN_SECONDS,
+  ALLOWED_EMOTES,
   SHORT_PRESET_SUBGAME_IDS,
 };

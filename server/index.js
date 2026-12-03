@@ -5,6 +5,7 @@ const http = require('http');
 const express = require('express');
 const { Server } = require('socket.io');
 const { RoomManager } = require('./roomManager');
+const { ALLOWED_EMOTES } = require('./rulesConfig');
 const { saveCompletedMatch, getProfileStats } = require('./stats');
 const { registerSeoRoutes } = require('./seo');
 const {
@@ -523,6 +524,41 @@ io.on('connection', (socket) => {
     }
     broadcastRoomState(res.room.code);
     broadcastPublicRooms();
+    if (typeof ack === 'function') ack({ ok: true });
+  });
+
+  socket.on('room:emote', (data = {}, ack) => {
+    if (!playerId) {
+      if (typeof ack === 'function') ack({ ok: false, error: 'Sesiune neautentificată.' });
+      return;
+    }
+    const emoji = typeof data.emoji === 'string' ? data.emoji.trim() : '';
+    if (!ALLOWED_EMOTES.includes(emoji)) {
+      if (typeof ack === 'function') ack({ ok: false, error: 'Reacție invalidă.' });
+      return;
+    }
+    const room = roomManager.getRoomByPlayer(playerId);
+    if (!room) {
+      if (typeof ack === 'function') ack({ ok: false, error: 'Nu te afli într-o cameră.' });
+      return;
+    }
+    if (!socketGuard.canSendEmote(playerId)) {
+      if (typeof ack === 'function') {
+        ack({ ok: false, cooldown: true, error: 'Așteaptă o secundă între reacții.' });
+      }
+      return;
+    }
+    const sender = room.players.find((p) => p.id === playerId);
+    const payload = {
+      playerId,
+      nickname: sender?.nickname || 'Jucător',
+      emoji,
+    };
+    for (const p of room.players) {
+      if (p.connected && p.socketId) {
+        io.to(p.socketId).emit('room:emote', payload);
+      }
+    }
     if (typeof ack === 'function') ack({ ok: true });
   });
 

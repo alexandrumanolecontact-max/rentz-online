@@ -13,6 +13,7 @@ const pendingOriginRects = new Map(); // cardId -> DOMRect (salvat la click-ul j
 let fxLayerEl = null;
 let sweepTimeoutId = null;
 let activeAnimations = new Set();
+const activeEmotesByPlayer = new Map(); // playerId -> { el, anim }
 
 function ensureFxLayer() {
   if (fxLayerEl && document.body.contains(fxLayerEl)) {
@@ -42,6 +43,15 @@ export function clearAllCardAnimations() {
     }
   }
   activeAnimations.clear();
+  for (const item of activeEmotesByPlayer.values()) {
+    try {
+      item.anim?.cancel();
+      item.el?.remove();
+    } catch {
+      // ignore
+    }
+  }
+  activeEmotesByPlayer.clear();
   if (fxLayerEl) {
     fxLayerEl.innerHTML = '';
   }
@@ -342,3 +352,94 @@ function runTrickCollectSweepNow(winnerId, myUserId, durationMs) {
     pulseWinnerSeat(winnerId, myUserId);
   }, Math.round(durationMs * 0.78));
 }
+
+/**
+ * Afișează o bulă discretă și fluidă cu emoji deasupra scaunului jucătorului (în joc sau în lobby).
+ */
+export function spawnFloatingEmoteBubble({ playerId, myUserId, emoji, inLobby = false }) {
+  if (!playerId || !emoji) return;
+
+  let anchor = null;
+  if (inLobby) {
+    anchor = document.querySelector(`[data-lobby-seat-id="${CSS.escape(playerId)}"]`);
+  } else if (playerId === myUserId) {
+    anchor = document.getElementById('my-seat-bar');
+  } else {
+    anchor = document.querySelector(`[data-player-seat-id="${CSS.escape(playerId)}"]`);
+  }
+  if (!anchor) return;
+
+  const rect = anchor.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return;
+
+  // Înlocuim curat o eventuală bulă anterioară a aceluiași jucător
+  const prev = activeEmotesByPlayer.get(playerId);
+  if (prev) {
+    try {
+      prev.anim?.cancel();
+      prev.el?.remove();
+    } catch {
+      // ignore
+    }
+    activeEmotesByPlayer.delete(playerId);
+  }
+
+  const layer = ensureFxLayer();
+  const bubble = document.createElement('div');
+  bubble.className = 'fx-emote-bubble';
+  bubble.textContent = emoji;
+
+  const bubbleSize = 44;
+  const clampedCenterX = Math.max(
+    bubbleSize / 2 + 8,
+    Math.min(window.innerWidth - bubbleSize / 2 - 8, rect.left + rect.width / 2)
+  );
+  const placeBelow = rect.top < 62;
+  const startTop = placeBelow ? rect.bottom - 10 : rect.top - bubbleSize - 4;
+  const driftY = placeBelow ? 8 : -10;
+
+  bubble.style.left = `${(clampedCenterX - bubbleSize / 2).toFixed(1)}px`;
+  bubble.style.top = `${startTop.toFixed(1)}px`;
+  layer.appendChild(bubble);
+
+  if (REDUCED_MOTION || typeof bubble.animate !== 'function') {
+    setTimeout(() => bubble.remove(), 2000);
+    return;
+  }
+
+  const totalMs = 2300;
+  const anim = bubble.animate(
+    [
+      { transform: 'translate3d(0, 6px, 0) scale(0.65)', opacity: 0, offset: 0 },
+      { transform: 'translate3d(0, 0px, 0) scale(1)', opacity: 1, offset: 0.1 },
+      {
+        transform: `translate3d(0, ${driftY}px, 0) scale(1)`,
+        opacity: 1,
+        offset: 0.84,
+      },
+      {
+        transform: `translate3d(0, ${(driftY * 1.35).toFixed(1)}px, 0) scale(0.9)`,
+        opacity: 0,
+        offset: 1,
+      },
+    ],
+    {
+      duration: totalMs,
+      easing: EASE_CARD_PLAY,
+      fill: 'forwards',
+    }
+  );
+
+  activeEmotesByPlayer.set(playerId, { el: bubble, anim });
+  const cleanup = () => {
+    const cur = activeEmotesByPlayer.get(playerId);
+    if (cur && cur.el === bubble) {
+      activeEmotesByPlayer.delete(playerId);
+    }
+    bubble.remove();
+  };
+  anim.onfinish = cleanup;
+  anim.oncancel = cleanup;
+  setTimeout(cleanup, totalMs + 100);
+}
+

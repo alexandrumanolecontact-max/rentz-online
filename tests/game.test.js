@@ -748,6 +748,12 @@ async function runTests() {
   assert.strictEqual(guard.canCreateRoom('u1'), true);
   assert.strictEqual(guard.canCreateRoom('u1'), false, 'Spam-ul la creare camere trebuie limitat!');
 
+  const { ALLOWED_EMOTES } = require('../server/rulesConfig');
+  assert(ALLOWED_EMOTES.includes('😂') && ALLOWED_EMOTES.includes('💔'), 'Paleta de emoji-uri trebuie sa contina doar emoji-urile permise!');
+  assert(!ALLOWED_EMOTES.some((e) => e.length > 4), 'Nu sunt permise mesaje text in paleta de reactii!');
+  assert.strictEqual(guard.canSendEmote('u1'), true);
+  assert.strictEqual(guard.canSendEmote('u1'), false, 'Cooldown-ul anti-spam intre emoji-uri trebuie aplicat!');
+
   console.log('15. Verificare Adaugare Boti in Lobby (pornire in 1 sau 2 oameni) + Tactica Smart AI (K♥, 10♣, Rentz)...');
   const {
     chooseBotSubgame,

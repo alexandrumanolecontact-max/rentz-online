@@ -54,6 +54,12 @@ export function playCountdownTick(volume = 0.7) {
   playTone({ freq: 880, type: 'sine', duration: 0.045, gain: v });
 }
 
+export function playEmotePopSound(volume = 0.7) {
+  const v = Math.max(0, Math.min(1, volume)) * 0.09;
+  if (v <= 0.002) return;
+  playTone({ freq: 520, type: 'sine', duration: 0.07, gain: v });
+}
+
 export function triggerTurnVibration() {
   if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
     try {

@@ -576,9 +576,32 @@
         <p id="lobby-status-msg" class="lobby-status-msg">
           Se așteaptă minim 3 jucători pentru a putea da Ready...
         </p>
-        <button id="btn-toggle-ready" type="button" class="btn btn-ready btn-lg" disabled>
-          Sunt Gata (Ready)
-        </button>
+        <div class="lobby-footer-actions">
+          <div id="lobby-emote-wrap" class="emote-control-wrap">
+            <button
+              id="btn-lobby-emote"
+              type="button"
+              class="btn-emote-trigger"
+              title="Trimite reacție emoji"
+              aria-label="Reacții emoji"
+            >
+              😊
+            </button>
+            <div id="lobby-emote-tray" class="emote-picker-tray hidden" role="menu">
+              <button type="button" class="emote-opt-btn" data-emote="😂">😂</button>
+              <button type="button" class="emote-opt-btn" data-emote="😱">😱</button>
+              <button type="button" class="emote-opt-btn" data-emote="🔥">🔥</button>
+              <button type="button" class="emote-opt-btn" data-emote="👏">👏</button>
+              <button type="button" class="emote-opt-btn" data-emote="💔">💔</button>
+              <button type="button" class="emote-opt-btn" data-emote="😎">😎</button>
+              <button type="button" class="emote-opt-btn" data-emote="🤔">🤔</button>
+              <button type="button" class="emote-opt-btn" data-emote="😭">😭</button>
+            </div>
+          </div>
+          <button id="btn-toggle-ready" type="button" class="btn btn-ready btn-lg" disabled>
+            Sunt Gata (Ready)
+          </button>
+        </div>
       </footer>
     </div>
   </main>
@@ -634,7 +657,30 @@
             ▶ Reia Jocul
           </button>
         </div>
-        <div id="my-seat-bar" class="my-seat-bar"></div>
+        <div class="my-seat-row">
+          <div id="my-seat-bar" class="my-seat-bar"></div>
+          <div id="game-emote-wrap" class="emote-control-wrap">
+            <button
+              id="btn-game-emote"
+              type="button"
+              class="btn-emote-trigger"
+              title="Trimite reacție emoji"
+              aria-label="Reacții emoji"
+            >
+              😊
+            </button>
+            <div id="game-emote-tray" class="emote-picker-tray hidden" role="menu">
+              <button type="button" class="emote-opt-btn" data-emote="😂">😂</button>
+              <button type="button" class="emote-opt-btn" data-emote="😱">😱</button>
+              <button type="button" class="emote-opt-btn" data-emote="🔥">🔥</button>
+              <button type="button" class="emote-opt-btn" data-emote="👏">👏</button>
+              <button type="button" class="emote-opt-btn" data-emote="💔">💔</button>
+              <button type="button" class="emote-opt-btn" data-emote="😎">😎</button>
+              <button type="button" class="emote-opt-btn" data-emote="🤔">🤔</button>
+              <button type="button" class="emote-opt-btn" data-emote="😭">😭</button>
+            </div>
+          </div>
+        </div>
         <div id="rentz-pass-row" class="rentz-pass-row hidden">
           <button id="btn-pass-rentz" type="button" class="btn btn-warning">
             Spune PAS (nu ai nicio carte validă de pus)
@@ -836,6 +882,16 @@
                 <p class="settings-hint">Alunecare lină a cărților pe postav și strângerea mâinii către câștigător.</p>
               </div>
               <input type="checkbox" id="chk-pref-animations" class="toggle-checkbox" checked />
+            </div>
+          </div>
+
+          <div class="settings-section">
+            <div class="settings-toggle-row">
+              <div>
+                <h4 class="settings-section-title">😊 Reacții Emoji la Masă</h4>
+                <p class="settings-hint">Afișează bulele cu emoji-uri deasupra jucătorilor (debifează pentru Mute).</p>
+              </div>
+              <input type="checkbox" id="chk-pref-emotes" class="toggle-checkbox" checked />
             </div>
           </div>
 
