@@ -131,6 +131,7 @@
 </head>
 <body>
   <div id="toast-container" aria-live="polite"></div>
+  <div id="card-fx-layer" class="card-fx-layer" aria-hidden="true"></div>
 
   <!-- Pop-up sus pentru instalarea aplicației pe telefon (Android PWA) -->
   <div id="pwa-install-banner" class="pwa-install-banner hidden">
@@ -819,6 +820,16 @@
               <button type="button" class="pref-pill" data-pref-sort="desc">
                 Descrescător (As → mic)
               </button>
+            </div>
+          </div>
+
+          <div class="settings-section">
+            <div class="settings-toggle-row">
+              <div>
+                <h4 class="settings-section-title">✨ Animații Fluide Cărți</h4>
+                <p class="settings-hint">Alunecare lină a cărților pe postav și strângerea mâinii către câștigător.</p>
+              </div>
+              <input type="checkbox" id="chk-pref-animations" class="toggle-checkbox" checked />
             </div>
           </div>
 

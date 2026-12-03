@@ -1368,12 +1368,12 @@ body[data-table-theme='noir'] .playing-card.card-back {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  animation: fadeSlideIn 0.16s ease-out;
 }
 
 .played-card-slot.winner .playing-card {
-  box-shadow: 0 0 0 3px var(--gold-bright), 0 10px 26px rgba(247, 214, 131, 0.45);
-  transform: translateY(-5px);
+  box-shadow: 0 0 0 2.5px var(--gold-bright), 0 12px 26px rgba(247, 214, 131, 0.38);
+  transform: translateY(-4px);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
 }
 
 .played-by {
@@ -1639,6 +1639,13 @@ body[data-table-theme='noir'] .playing-card.card-back {
   min-height: 118px;
   padding: 6px 8px 2px;
   flex-wrap: wrap;
+}
+
+.my-hand .playing-card {
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.18s ease,
+    opacity 0.16s ease,
+    border-color 0.16s ease;
 }
 
 .my-hand .playing-card.playable {
@@ -2820,4 +2827,61 @@ body[data-table-theme='noir'] .playing-card.card-back {
 
 .cfg-pill-btn.active strong {
   color: var(--gold-bright);
+}
+
+/* ==================== STRAT GPU ANIMAȚII FLUIDE CĂRȚI ==================== */
+
+.card-fx-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1500;
+  overflow: hidden;
+}
+
+.fx-flying-card {
+  position: fixed;
+  margin: 0 !important;
+  pointer-events: none !important;
+  will-change: transform, opacity;
+  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.46) !important;
+  transition: none !important;
+}
+
+.card-deal-enter {
+  animation: cardDealEnter 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--deal-idx, 0) * 22ms);
+}
+
+@keyframes cardDealEnter {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+.seat-trick-won-glow {
+  animation: seatTrickWonGlow 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes seatTrickWonGlow {
+  0% {
+    box-shadow: 0 0 0 0 rgba(247, 214, 131, 0);
+  }
+  40% {
+    border-color: var(--gold-bright);
+    box-shadow: 0 0 0 3px rgba(247, 214, 131, 0.36), 0 8px 22px rgba(247, 214, 131, 0.22);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(247, 214, 131, 0);
+  }
+}
+
+.rentz-slot.rentz-just-placed {
+  box-shadow: 0 0 0 1.5px rgba(247, 214, 131, 0.65), 0 4px 12px rgba(0, 0, 0, 0.4);
+  transition: box-shadow 0.35s ease;
 }

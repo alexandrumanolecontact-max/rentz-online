@@ -11,6 +11,12 @@ import {
   playYourTurnAlert,
   triggerTurnVibration,
 } from './sound.js';
+import {
+  animatePlayedCardToTarget,
+  clearAllCardAnimations,
+  recordHandCardOrigin,
+  scheduleTrickCollectSweep,
+} from './animations.js';
 
 const LOCAL_PREFS_KEY = 'rentz_user_prefs';
 
@@ -24,6 +30,7 @@ function loadLocalPrefs() {
       vibrateOnTurn: parsed.vibrateOnTurn !== false,
       confirmCardPlay: parsed.confirmCardPlay === 'double' ? 'double' : 'single',
       handSort: parsed.handSort === 'desc' ? 'desc' : 'asc',
+      smoothAnimations: parsed.smoothAnimations !== false,
       tableTheme: parsed.tableTheme || 'emerald',
     };
   } catch {
@@ -34,6 +41,7 @@ function loadLocalPrefs() {
       vibrateOnTurn: true,
       confirmCardPlay: 'single',
       handSort: 'asc',
+      smoothAnimations: true,
       tableTheme: 'emerald',
     };
   }
@@ -63,6 +71,13 @@ const state = {
   lastNotifiedTurnKey: '',
   lastTickSecond: null,
   lastObservedTrickCount: 0,
+  prevTrickGroupKey: '',
+  prevTrickCardIds: new Set(),
+  lastSweptTrickKey: '',
+  prevRentzRound: 0,
+  prevRentzBoard: null,
+  prevRentzTurnPlayerId: null,
+  lastDealtHandKey: '',
 };
 
 document.body.dataset.tableTheme = state.prefs.tableTheme;
@@ -410,6 +425,7 @@ function handleRoomState(room) {
   }
   if (room.status === 'lobby') {
     stopTurnTicker();
+    clearAllCardAnimations();
     renderLobby(room);
     showScreen('lobby');
   } else if (room.status === 'in_game' && room.game) {
@@ -1231,6 +1247,7 @@ function renderGame(room) {
     const scoreClass = opp.score > 0 ? 'pos' : opp.score < 0 ? 'neg' : '';
     const seatEl = document.createElement('div');
     seatEl.className = `opponent-seat${isTurn ? ' active-turn' : ''}`;
+    seatEl.dataset.playerSeatId = opp.id;
     const timerBadgeHtml =
       isTurn && timerSnap
         ? `<span class="turn-timer-pill js-turn-timer-pill${
@@ -1526,56 +1543,103 @@ function renderTableCenter(g, me) {
     const arena = document.createElement('div');
     arena.className = 'trick-arena';
 
+    const trickGroupKey = `${g.roundNumber}_${g.trickNumber}`;
+    if (state.prevTrickGroupKey !== trickGroupKey) {
+      state.prevTrickGroupKey = trickGroupKey;
+      state.prevTrickCardIds = new Set();
+    }
+
     if (g.currentTrick.length === 0) {
+      state.prevTrickCardIds = new Set();
       const lead = g.players.find((p) => p.id === g.leadPlayerId);
       arena.innerHTML = `<div class="empty-trick-hint">Levata ${g.trickNumber} / 8 — ${escapeHtml(
         lead?.nickname || ''
       )} deschide mâna</div>`;
-    } else {
-      const leadCard = g.currentTrick[0].card;
-      const leadHint = document.createElement('div');
-      leadHint.className = 'hud-pill';
-      leadHint.textContent = `Culoarea cerută: ${leadCard.symbol}`;
-      arena.appendChild(leadHint);
-
-      const row = document.createElement('div');
-      row.className = 'trick-cards-row';
-      for (const entry of g.currentTrick) {
-        const isWinner = g.trickWinnerId === entry.playerId;
-        const slot = document.createElement('div');
-        slot.className = `played-card-slot${isWinner ? ' winner' : ''}`;
-        if (isWinner && g.lastTrickPoints) {
-          const pop = document.createElement('div');
-          pop.className = `trick-pts-pop ${g.lastTrickPoints > 0 ? 'pos' : 'neg'}`;
-          pop.textContent = g.lastTrickBreakdown
-            ? `${formatSigned(g.lastTrickPoints)}p (${g.lastTrickBreakdown})`
-            : `${formatSigned(g.lastTrickPoints)} pct`;
-          slot.appendChild(pop);
-        }
-        slot.appendChild(createCardElement(entry.card));
-        const by = document.createElement('div');
-        by.className = 'played-by inline-user-cell';
-        by.innerHTML = `${renderAvatarHtml(
-          entry.nickname,
-          entry.avatarUrl,
-          'xxs'
-        )}<span>${escapeHtml(entry.nickname)}</span>`;
-        slot.appendChild(by);
-        row.appendChild(slot);
-      }
-      arena.appendChild(row);
+      tableCenter.appendChild(arena);
+      return;
     }
 
+    const leadCard = g.currentTrick[0].card;
+    const leadHint = document.createElement('div');
+    leadHint.className = 'hud-pill';
+    leadHint.textContent = `Culoarea cerută: ${leadCard.symbol}`;
+    arena.appendChild(leadHint);
+
+    const row = document.createElement('div');
+    row.className = 'trick-cards-row';
+    const newlyPlayed = [];
+
+    for (const entry of g.currentTrick) {
+      const isWinner = g.trickWinnerId === entry.playerId;
+      const slot = document.createElement('div');
+      slot.className = `played-card-slot${isWinner ? ' winner' : ''}`;
+      slot.dataset.cardId = entry.card.id;
+      if (isWinner && g.lastTrickPoints) {
+        const pop = document.createElement('div');
+        pop.className = `trick-pts-pop ${g.lastTrickPoints > 0 ? 'pos' : 'neg'}`;
+        pop.textContent = g.lastTrickBreakdown
+          ? `${formatSigned(g.lastTrickPoints)}p (${g.lastTrickBreakdown})`
+          : `${formatSigned(g.lastTrickPoints)} pct`;
+        slot.appendChild(pop);
+      }
+      const cardEl = createCardElement(entry.card);
+      slot.appendChild(cardEl);
+      const by = document.createElement('div');
+      by.className = 'played-by inline-user-cell';
+      by.innerHTML = `${renderAvatarHtml(
+        entry.nickname,
+        entry.avatarUrl,
+        'xxs'
+      )}<span>${escapeHtml(entry.nickname)}</span>`;
+      slot.appendChild(by);
+      row.appendChild(slot);
+
+      if (!state.prevTrickCardIds.has(entry.card.id)) {
+        newlyPlayed.push({ entry, cardEl });
+      }
+    }
+
+    state.prevTrickCardIds = new Set(g.currentTrick.map((e) => e.card.id));
+    arena.appendChild(row);
     tableCenter.appendChild(arena);
+
+    const animEnabled = state.prefs.smoothAnimations !== false;
+    for (const { entry, cardEl } of newlyPlayed) {
+      animatePlayedCardToTarget({
+        card: entry.card,
+        playerId: entry.playerId,
+        myUserId: myId,
+        targetCardEl: cardEl,
+        durationMs: 260,
+        enabled: animEnabled,
+      });
+    }
+
+    if (g.phase === 'trick_complete' && g.trickWinnerId) {
+      const sweepKey = `${g.roundNumber}_${g.trickNumber}_${g.trickWinnerId}`;
+      if (state.lastSweptTrickKey !== sweepKey) {
+        state.lastSweptTrickKey = sweepKey;
+        scheduleTrickCollectSweep({
+          winnerId: g.trickWinnerId,
+          myUserId: myId,
+          delayBeforeSweepMs: 960,
+          sweepDurationMs: 520,
+          enabled: animEnabled,
+        });
+      }
+    }
     return;
   }
 
   if (g.phase === 'playing_rentz') {
     const boardEl = document.createElement('div');
     boardEl.className = 'rentz-board';
+    const hadPrevSameRound = state.prevRentzRound === g.roundNumber && state.prevRentzBoard;
+    const newlyPlacedRentz = [];
 
     for (const suit of g.suitsOrder) {
       const track = g.rentzBoard ? g.rentzBoard[suit] : null;
+      const prevTrack = hadPrevSameRound ? state.prevRentzBoard[suit] : null;
       const row = document.createElement('div');
       row.className = 'rentz-suit-row';
 
@@ -1590,15 +1654,31 @@ function renderTableCenter(g, me) {
       for (let val = g.minRank; val <= 14; val++) {
         const slot = document.createElement('div');
         const label = getRankLabel(val);
-        const isPlaced = track && val >= track.low && val <= track.high;
+        const isPlaced = Boolean(track && val >= track.low && val <= track.high);
+        const wasPlaced = Boolean(prevTrack && val >= prevTrack.low && val <= prevTrack.high);
         const isNextOpen =
           (!track && val === g.centerRank) ||
           (track && (val === track.low - 1 || val === track.high + 1));
 
         slot.className = 'rentz-slot';
+        slot.dataset.suit = suit;
+        slot.dataset.val = String(val);
+
         if (isPlaced) {
           slot.classList.add('placed', isRedSuit(suit) ? 'red' : 'black');
           slot.innerHTML = `<span>${label}${getSuitSymbol(suit)}</span>`;
+          if (hadPrevSameRound && !wasPlaced) {
+            newlyPlacedRentz.push({
+              slot,
+              card: {
+                id: `${suit}_${val}`,
+                suit,
+                value: val,
+                label,
+                symbol: getSuitSymbol(suit),
+              },
+            });
+          }
         } else {
           if (val === g.centerRank) slot.classList.add('center-slot');
           if (isNextOpen) slot.classList.add('next-open');
@@ -1616,6 +1696,30 @@ function renderTableCenter(g, me) {
     }
 
     tableCenter.appendChild(boardEl);
+
+    if (newlyPlacedRentz.length > 0) {
+      if (state.prefs.soundEnabled) {
+        playCardTapSound((state.prefs.soundVolume ?? 70) / 100);
+      }
+      const actorId = state.prevRentzTurnPlayerId || myId;
+      for (const item of newlyPlacedRentz) {
+        item.slot.classList.add('rentz-just-placed');
+        animatePlayedCardToTarget({
+          card: item.card,
+          playerId: actorId,
+          myUserId: myId,
+          targetCardEl: item.slot,
+          durationMs: 240,
+          enabled: state.prefs.smoothAnimations !== false,
+        });
+      }
+    }
+
+    state.prevRentzRound = g.roundNumber;
+    state.prevRentzBoard = g.rentzBoard
+      ? JSON.parse(JSON.stringify(g.rentzBoard))
+      : { spades: null, hearts: null, clubs: null, diamonds: null };
+    state.prevRentzTurnPlayerId = g.currentTurnPlayerId;
     return;
   }
 
@@ -1746,8 +1850,17 @@ function renderMyHand(g, me) {
   // Dacă suntem înainte de dezvăluirea cărților (alegere Pe Văzute / Pe Nevăzute), afișăm cărțile cu fața în jos
   if (!g.cardsRevealed && g.hiddenHandCount > 0) {
     doubleTapHint?.classList.add('hidden');
+    const hiddenDealKey = `hidden_${g.roundNumber}_${g.hiddenHandCount}`;
+    const animateDeal =
+      state.prefs.smoothAnimations !== false && state.lastDealtHandKey !== hiddenDealKey;
+    state.lastDealtHandKey = hiddenDealKey;
     for (let i = 0; i < g.hiddenHandCount; i++) {
-      myHandContainer.appendChild(createFaceDownCardElement());
+      const backEl = createFaceDownCardElement();
+      if (animateDeal) {
+        backEl.classList.add('card-deal-enter');
+        backEl.style.setProperty('--deal-idx', String(i));
+      }
+      myHandContainer.appendChild(backEl);
     }
     return;
   }
@@ -1770,8 +1883,19 @@ function renderMyHand(g, me) {
   );
 
   const sortedHand = sortCardsByUserPref(g.myHand || []);
+  const fullHandSignature =
+    sortedHand.length === 8
+      ? `open_${g.roundNumber}_${sortedHand.map((c) => c.id).join(',')}`
+      : state.lastDealtHandKey;
+  const shouldAnimateNewHand =
+    state.prefs.smoothAnimations !== false &&
+    sortedHand.length === 8 &&
+    state.lastDealtHandKey !== fullHandSignature;
+  if (sortedHand.length === 8) {
+    state.lastDealtHandKey = fullHandSignature;
+  }
 
-  for (const card of sortedHand) {
+  sortedHand.forEach((card, idx) => {
     const playable = isActionPhase && isMyTurn && playableSet.has(card.id);
     const disabled = isAfk || (isActionPhase && isMyTurn && !playableSet.has(card.id));
 
@@ -1784,6 +1908,7 @@ function renderMyHand(g, me) {
           renderMyHand(g, me);
           return;
         }
+        recordHandCardOrigin(clicked.id, cardEl);
         state.selectedCardId = null;
         doubleTapHint?.classList.add('hidden');
         socket.emit('game:play_card', { cardId: clicked.id }, (res) => {
@@ -1793,6 +1918,10 @@ function renderMyHand(g, me) {
         });
       },
     });
+    if (shouldAnimateNewHand) {
+      cardEl.classList.add('card-deal-enter');
+      cardEl.style.setProperty('--deal-idx', String(idx));
+    }
     if (requireDoubleTap && state.selectedCardId === card.id) {
       cardEl.classList.add('selected-confirm');
     }
@@ -1800,7 +1929,7 @@ function renderMyHand(g, me) {
       cardEl.classList.add('capat-highlight');
     }
     myHandContainer.appendChild(cardEl);
-  }
+  });
 }
 
 btnResumeAfk.addEventListener('click', () => {
@@ -1904,6 +2033,7 @@ document.getElementById('btn-leave-game').addEventListener('click', () => {
   socket.emit('room:leave', {}, () => {
     state.room = null;
     stopTurnTicker();
+    clearAllCardAnimations();
     syncMenuHeader();
     showScreen('menu');
   });
@@ -2343,12 +2473,14 @@ function syncSettingsPreferencesControls() {
   const lblVol = document.getElementById('lbl-pref-volume');
   const chkAlert = document.getElementById('chk-pref-turn-alert');
   const chkVib = document.getElementById('chk-pref-vibrate');
+  const chkAnim = document.getElementById('chk-pref-animations');
 
   if (chkSound) chkSound.checked = Boolean(p.soundEnabled);
   if (rngVol) rngVol.value = String(p.soundVolume ?? 70);
   if (lblVol) lblVol.textContent = `${p.soundVolume ?? 70}%`;
   if (chkAlert) chkAlert.checked = Boolean(p.turnAlert);
   if (chkVib) chkVib.checked = Boolean(p.vibrateOnTurn);
+  if (chkAnim) chkAnim.checked = p.smoothAnimations !== false;
 }
 
 let savePrefsTimeout = null;
@@ -2399,6 +2531,10 @@ document.querySelectorAll('[data-pref-theme]').forEach((btn) => {
   btn.addEventListener('click', () => {
     updatePreference({ tableTheme: btn.getAttribute('data-pref-theme') });
   });
+});
+
+document.getElementById('chk-pref-animations')?.addEventListener('change', (e) => {
+  updatePreference({ smoothAnimations: e.target.checked });
 });
 
 document.getElementById('chk-pref-sound')?.addEventListener('change', (e) => {
