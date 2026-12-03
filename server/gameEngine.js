@@ -29,6 +29,7 @@ class RentzGame {
       id: p.id,
       nickname: p.nickname,
       avatarUrl: p.avatarUrl || null,
+      isBot: Boolean(p.isBot),
       seatIndex: idx,
     }));
     this.numPlayers = this.players.length;
@@ -235,8 +236,15 @@ class RentzGame {
       this.botTimer = setTimeout(() => {
         this.botTimer = null;
         if (this.phase === 'deciding_blind' && this.isSeatAutomated(this.chooserId)) {
-          const playBlind = chooseBotBlindDecision(this, this.chooserId);
-          this.chooseBlindMode(this.chooserId, playBlind, { automated: true });
+          const cid = this.chooserId;
+          const playBlind = chooseBotBlindDecision(this, cid);
+          this.chooseBlindMode(cid, playBlind, { automated: true });
+          if (this.phase === 'choosing_subgame' && this.isSeatAutomated(cid)) {
+            const bestSub = chooseBotSubgame(this, cid);
+            if (bestSub) {
+              this.chooseSubgame(cid, bestSub, { automated: true });
+            }
+          }
           this.onStateChange();
         }
       }, TIMERS.BOT_ACTION_DELAY_MS);

@@ -773,7 +773,81 @@ async function runTests() {
 
   const soloStart = rmSolo.toggleReady('h1');
   assert.strictEqual(soloStart.started, true, 'Cu 2 Boti Ready in lobby, cand Hostul da Ready meciul trebuie sa inceapa imediat!');
-  rmSolo.rooms.get(soloCode).game.destroy();
+  const soloGame = rmSolo.rooms.get(soloCode).game;
+  const botPlayerObj = rmSolo.rooms.get(soloCode).players.find((p) => p.isBot);
+  assert.strictEqual(
+    soloGame.seatMeta[botPlayerObj.id].isBot,
+    true,
+    'Botii adaugati in Lobby TREBUIE marcati isBot=true in RentzGame inca din prima secunda!'
+  );
+
+  // Verificam ca intr-un meci de Rentz cu 2 oameni + 1 Bot din lobby, Botul muta IMEDIAT fara sa astepte expirarea celor 30s!
+  TIMERS.BOT_ACTION_DELAY_MS = 20;
+  const rmRentzBot = new RoomManager();
+  rmRentzBot.createRoom('hu1', 'Om1', 'shu1');
+  const rbCode = rmRentzBot.getRoomByPlayer('hu1').code;
+  rmRentzBot.joinRoom('hu2', 'Om2', rbCode, 'shu2');
+  const addedLobbyBot = rmRentzBot.addBotToLobby('hu1');
+  rmRentzBot.toggleReady('hu1');
+  rmRentzBot.toggleReady('hu2');
+  const rbGame = rmRentzBot.rooms.get(rbCode).game;
+  assert.strictEqual(rbGame.seatMeta[addedLobbyBot.botId].isBot, true);
+
+  rbGame.chooseBlindMode('hu1', false);
+  // Setam maini fara 5+ capete ca sa intre direct in playing_rentz (3 jucatori -> deschidere cu Q = 12)
+  rbGame.hands['hu1'] = [
+    { id: 'spades_12', suit: 'spades', value: 12, label: 'Q', symbol: '♠' },
+    { id: 'spades_11', suit: 'spades', value: 11, label: 'J', symbol: '♠' },
+    { id: 'hearts_11', suit: 'hearts', value: 11, label: 'J', symbol: '♥' },
+    { id: 'clubs_11', suit: 'clubs', value: 11, label: 'J', symbol: '♣' },
+    { id: 'diamonds_11', suit: 'diamonds', value: 11, label: 'J', symbol: '♦' },
+    { id: 'spades_10', suit: 'spades', value: 10, label: '10', symbol: '♠' },
+    { id: 'hearts_10', suit: 'hearts', value: 10, label: '10', symbol: '♥' },
+    { id: 'clubs_10', suit: 'clubs', value: 10, label: '10', symbol: '♣' },
+  ];
+  rbGame.hands['hu2'] = [
+    { id: 'hearts_12', suit: 'hearts', value: 12, label: 'Q', symbol: '♥' },
+    { id: 'spades_13', suit: 'spades', value: 13, label: 'K', symbol: '♠' },
+    { id: 'hearts_13', suit: 'hearts', value: 13, label: 'K', symbol: '♥' },
+    { id: 'clubs_13', suit: 'clubs', value: 13, label: 'K', symbol: '♣' },
+    { id: 'diamonds_13', suit: 'diamonds', value: 13, label: 'K', symbol: '♦' },
+    { id: 'diamonds_10', suit: 'diamonds', value: 10, label: '10', symbol: '♦' },
+    { id: 'spades_14', suit: 'spades', value: 14, label: 'A', symbol: '♠' },
+    { id: 'hearts_9', suit: 'hearts', value: 9, label: '9', symbol: '♥' },
+  ];
+  rbGame.hands[addedLobbyBot.botId] = [
+    { id: 'clubs_12', suit: 'clubs', value: 12, label: 'Q', symbol: '♣' },
+    { id: 'diamonds_12', suit: 'diamonds', value: 12, label: 'Q', symbol: '♦' },
+    { id: 'clubs_14', suit: 'clubs', value: 14, label: 'A', symbol: '♣' },
+    { id: 'diamonds_14', suit: 'diamonds', value: 14, label: 'A', symbol: '♦' },
+    { id: 'spades_9', suit: 'spades', value: 9, label: '9', symbol: '♠' },
+    { id: 'clubs_9', suit: 'clubs', value: 9, label: '9', symbol: '♣' },
+    { id: 'hearts_14', suit: 'hearts', value: 14, label: 'A', symbol: '♥' },
+    { id: 'diamonds_9', suit: 'diamonds', value: 9, label: '9', symbol: '♦' }, // 6 capete? stai: punem doar 2 capete!
+  ];
+  rbGame.hands[addedLobbyBot.botId] = [
+    { id: 'clubs_12', suit: 'clubs', value: 12, label: 'Q', symbol: '♣' },
+    { id: 'diamonds_12', suit: 'diamonds', value: 12, label: 'Q', symbol: '♦' },
+    { id: 'clubs_14', suit: 'clubs', value: 14, label: 'A', symbol: '♣' },
+    { id: 'spades_9', suit: 'spades', value: 9, label: '9', symbol: '♠' },
+    { id: 'clubs_9', suit: 'clubs', value: 9, label: '9', symbol: '♣' },
+    { id: 'hearts_14', suit: 'hearts', value: 14, label: 'A', symbol: '♥' }, // 4 capete < 5 in 3p!
+    { id: 'diamonds_14', suit: 'diamonds', value: 10, label: '10', symbol: '♦' },
+    { id: 'hearts_9b', suit: 'hearts', value: 10, label: '10', symbol: '♥' },
+  ];
+  rbGame.chooseSubgame('hu1', 'rentz');
+  assert.strictEqual(rbGame.phase, 'playing_rentz');
+  rbGame.playCard('hu1', 'spades_12'); // randul trece la hu2
+  rbGame.playCard('hu2', 'hearts_12'); // randul trece la Botul din lobby!
+  assert.strictEqual(rbGame.currentTurnPlayerId, addedLobbyBot.botId);
+  assert.strictEqual(rbGame.turnTimer, null, 'Botul NU trebuie sa porneasca timerul uman de 30s!');
+  await new Promise((r) => setTimeout(r, 45));
+  assert.strictEqual(rbGame.hands[addedLobbyBot.botId].length, 7, 'Botul din lobby trebuia sa puna cartea imediat!');
+  assert.strictEqual(rbGame.currentTurnPlayerId, 'hu1', 'Randul trebuia sa revina imediat la hu1!');
+  rbGame.destroy();
+  TIMERS.BOT_ACTION_DELAY_MS = 280;
+
+  soloGame.destroy();
 
   // Daca singurul om iese din camera cu Boti, camera se sterge complet fara zombie bots
   rmSolo.leaveRoom('h1');
