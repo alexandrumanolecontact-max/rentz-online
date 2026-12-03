@@ -1714,34 +1714,491 @@ body[data-table-theme='noir'] .playing-card.card-back {
   transform: translateY(-5px);
 }
 
+.mobile-only-inline {
+  display: none;
+}
+
 @media (max-width: 600px) {
-  .playing-card {
+  /* ===== STABILIZARE DEDICATĂ TELEFOANELOR (fără efect pe Tabletă / Laptop / PC) ===== */
+  .mobile-hide-chip {
+    display: none !important;
+  }
+
+  .mobile-only-inline {
+    display: inline !important;
+  }
+
+  #screen-game .game-layout {
+    padding: 5px 6px 6px;
+    gap: 5px;
+  }
+
+  /* 1. Antetul de sus (HUD) cu înălțime fixă (grilă 2 rânduri blocate) — nu mai împinge masa în sus/jos */
+  #screen-game .game-hud {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 26px 19px;
+    align-items: center;
+    padding: 5px 8px;
+    gap: 3px 6px;
+    border-radius: 11px;
+  }
+
+  #screen-game .hud-left {
+    gap: 4px;
+    min-width: 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  #screen-game .hud-left::-webkit-scrollbar {
+    display: none;
+  }
+
+  #screen-game .hud-pill {
+    padding: 3px 7px;
+    font-size: 0.72rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  #screen-game .hud-subgame {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 132px;
+  }
+
+  #screen-game .hud-right {
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  #screen-game .hud-right .btn-sm {
+    padding: 4px 7px;
+    font-size: 0.72rem;
+    border-radius: 7px;
+    white-space: nowrap;
+  }
+
+  #screen-game .hud-banner {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
+    height: 19px;
+    line-height: 19px;
+    font-size: 0.76rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* 2. Masa de joc & grilă fixă pentru scaunele adversarilor (zero redimensionare la schimbarea turei) */
+  .felt-table-wrapper {
+    padding: 7px 7px 28px;
+    border-radius: 18px;
+  }
+
+  .opponents-ring {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+    width: 100%;
+  }
+
+  .opponents-ring[data-opp-count='2'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .opponent-seat {
+    position: relative;
+    overflow: hidden;
+    min-width: 0;
+    max-width: none;
+    width: 100%;
+    height: 52px;
+    padding: 5px 7px 7px;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  .seat-top-line {
+    font-size: 0.75rem;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .seat-user-truncate {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .opp-seat-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .opponent-seat .player-avatar-xs {
+    width: 20px;
+    height: 20px;
+    font-size: 0.68rem;
+  }
+
+  .opponent-seat .seat-score {
+    font-size: 0.72rem;
+    padding: 1px 5px;
+    flex-shrink: 0;
+  }
+
+  .seat-meta-line {
+    flex-wrap: nowrap;
+    overflow: hidden;
+    gap: 4px;
+    margin-top: 2px;
+    height: 18px;
+    font-size: 0.67rem;
+  }
+
+  .seat-meta-line .mini-chip {
+    padding: 1px 4px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .opponent-seat .turn-timer-pill {
+    font-size: 0.66rem;
+    padding: 1px 5px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* Bara de progres lipită pe marginea interioară de jos — nu mai adaugă înălțime când devine rândul cuiva! */
+  .opponent-seat .turn-progress-track {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    margin: 0;
+    border-radius: 0;
+  }
+
+  /* 3. Centrul mesei, cărțile din levată și tabla Rentz fără salturi */
+  .table-center {
+    padding: 4px 2px;
+  }
+
+  .trick-arena {
+    gap: 8px;
+  }
+
+  .trick-cards-row {
+    flex-wrap: nowrap;
+    gap: 6px;
+    min-height: 98px;
+  }
+
+  .played-card-slot {
+    position: relative;
+    gap: 4px;
+  }
+
+  .played-card-slot .playing-card {
+    width: 50px;
+    height: 74px;
+    padding: 3px 4px;
+  }
+
+  .trick-pts-pop {
+    position: absolute;
+    top: -21px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.68rem;
+    padding: 1px 6px;
+    white-space: nowrap;
+    z-index: 4;
+  }
+
+  .played-by {
+    font-size: 0.66rem;
+    padding: 1px 6px;
+    max-width: 60px;
+    overflow: hidden;
+  }
+
+  .played-by span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .last-trick-box {
+    left: 7px;
+    bottom: 4px;
+    padding: 2px 8px;
+    font-size: 0.66rem;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: calc(100% - 14px);
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .last-trick-cards {
+    margin-top: 0;
+    font-size: 0.72rem;
+    gap: 4px;
+  }
+
+  /* Tabla Rentz încadrată curat chiar și în 6 jucători (12 coloane) */
+  .rentz-board {
+    padding: 6px;
+    gap: 4px;
+  }
+
+  .rentz-suit-header {
+    width: 20px;
+    font-size: 1rem;
+  }
+
+  .rentz-slots {
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .rentz-slot {
+    height: 36px;
+    font-size: 0.66rem;
+    border-radius: 5px;
+  }
+
+  .rentz-slot.placed {
+    font-size: 0.74rem;
+  }
+
+  /* Selector sub-joc mai compact pe mobil */
+  .blind-mode-picker,
+  .subgame-picker {
+    padding: 11px 12px;
+  }
+
+  .picker-title {
+    font-size: 0.9rem;
+    margin-bottom: 6px;
+  }
+
+  .subgame-grid {
+    gap: 6px;
+  }
+
+  .subgame-btn {
+    padding: 6px 8px;
+  }
+
+  .subgame-btn-top {
+    font-size: 0.8rem;
+  }
+
+  .subgame-desc {
+    font-size: 0.68rem;
+  }
+
+  /* 4. Bara proprie + Evantai pe un singur rând cu înălțime 100% fixă (de la 8 cărți până la 0 cărți) */
+  #screen-game .my-player-area {
+    position: relative;
+    gap: 4px;
+    width: 100%;
+  }
+
+  /* Elementele ocazionale (indiciu dublu-tap, buton PAS la Rentz, banner AFK) plutesc deasupra fără a redimensiona masa */
+  #screen-game .double-tap-hint {
+    position: absolute;
+    bottom: calc(100% + 5px);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 16;
+    font-size: 0.72rem;
+    padding: 3px 11px;
+    white-space: nowrap;
+    max-width: 94vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    background: rgba(11, 28, 21, 0.96);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48);
+    pointer-events: none;
+  }
+
+  #screen-game .rentz-pass-row {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 17;
+    margin: 0;
+    white-space: nowrap;
+  }
+
+  #screen-game .rentz-pass-row .btn {
+    padding: 7px 14px;
+    font-size: 0.8rem;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+  }
+
+  #screen-game .afk-resume-banner {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 18;
+    width: calc(100vw - 14px);
+    padding: 8px 12px;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+
+  #screen-game .afk-resume-text {
+    font-size: 0.76rem;
+    min-width: 0;
+  }
+
+  #screen-game .afk-resume-text strong {
+    font-size: 0.82rem;
+  }
+
+  #screen-game .afk-resume-text span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #screen-game .afk-resume-banner .btn {
+    padding: 6px 11px;
+    font-size: 0.78rem;
+    flex-shrink: 0;
+  }
+
+  #screen-game .my-seat-row {
+    width: 100%;
+    gap: 6px;
+  }
+
+  #screen-game .my-seat-bar {
+    flex: 1;
+    min-width: 0;
+    height: 34px;
+    padding: 3px 10px;
+    gap: 6px;
+    font-size: 0.76rem;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  #screen-game .my-seat-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  #screen-game .my-seat-bar > * {
+    flex-shrink: 0;
+  }
+
+  #screen-game .my-seat-name {
+    max-width: 96px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  #screen-game .btn-emote-trigger {
+    width: 34px;
+    height: 34px;
+    font-size: 1rem;
+    flex-shrink: 0;
+  }
+
+  #screen-game .playing-card {
     width: 56px;
     height: 82px;
     padding: 4px 5px;
     border-radius: 8px;
   }
 
-  .card-rank {
+  #screen-game .played-card-slot .playing-card {
+    width: 50px;
+    height: 74px;
+    padding: 3px 4px;
+  }
+
+  #screen-game .card-rank {
     font-size: 0.85rem;
   }
 
-  .card-suit-sm {
+  #screen-game .card-suit-sm {
     font-size: 0.68rem;
   }
 
-  .card-center-pip {
-    font-size: 1.4rem;
+  #screen-game .card-center-pip {
+    font-size: 1.38rem;
   }
 
-  .my-hand {
-    gap: 5px;
-    min-height: 92px;
+  #screen-game .my-hand {
+    flex-wrap: nowrap;
+    gap: 0;
+    width: 100%;
+    height: 94px;
+    min-height: 94px;
+    max-height: 94px;
+    padding: 8px 4px 2px;
   }
 
-  .opponent-seat {
-    min-width: 112px;
-    padding: 6px 9px;
+  #screen-game .my-hand .playing-card {
+    flex-shrink: 0;
+  }
+
+  #screen-game .my-hand .playing-card + .playing-card {
+    margin-left: -12px;
+  }
+
+  #screen-game .my-hand .playing-card.selected-confirm {
+    transform: translateY(-14px) scale(1.04);
+    z-index: 6;
+  }
+
+  #screen-game .my-hand .playing-card.playable:hover {
+    transform: translateY(-10px);
+  }
+}
+
+@media (max-width: 400px) {
+  #screen-game .trick-cards-row {
+    gap: 4px;
+  }
+
+  #screen-game .played-card-slot .playing-card {
+    width: 45px;
+    height: 67px;
+    padding: 3px;
+  }
+
+  #screen-game .played-card-slot .card-rank {
+    font-size: 0.78rem;
+  }
+
+  #screen-game .played-card-slot .card-center-pip {
+    font-size: 1.18rem;
+  }
+}
+
+@media (max-width: 375px) {
+  #screen-game .my-hand .playing-card + .playing-card {
+    margin-left: -16px;
   }
 }
 

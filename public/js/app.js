@@ -1318,6 +1318,7 @@ function renderGame(room) {
   const timerSnap = getTurnTimerSnapshot();
 
   opponentsRing.innerHTML = '';
+  opponentsRing.dataset.oppCount = String(opponents.length);
   for (const opp of opponents) {
     const isTurn = g.currentTurnPlayerId === opp.id;
     const isChooser = g.chooserId === opp.id;
@@ -1338,26 +1339,26 @@ function renderGame(room) {
           }" style="width:${timerSnap.pct}%"></div></div>`
         : '';
     const seatStateChip = opp.isBot
-      ? '<span class="mini-chip bot-chip">🤖 Bot</span>'
+      ? '<span class="mini-chip bot-chip mobile-hide-chip">🤖 Bot</span>'
       : opp.isAfk
-      ? '<span class="mini-chip afk-chip">💤 AFK (Bot)</span>'
+      ? '<span class="mini-chip afk-chip">💤 AFK<span class="mobile-hide-chip"> (Bot)</span></span>'
       : !opp.connected
-      ? '<span class="mini-chip danger-chip">Deconectat</span>'
+      ? '<span class="mini-chip danger-chip"><span class="mobile-hide-chip">Deconectat</span><span class="mobile-only-inline">Offline</span></span>'
       : '';
 
     seatEl.innerHTML = `
       <div class="seat-top-line">
-        <span class="inline-user-cell">
+        <span class="inline-user-cell seat-user-truncate">
           ${renderAvatarHtml(opp.nickname, opp.avatarUrl, 'xs', Boolean(opp.isBot))}
-          <span>${escapeHtml(opp.nickname)}</span>
+          <span class="opp-seat-name">${escapeHtml(opp.nickname)}</span>
         </span>
         <span class="seat-score ${scoreClass}">${opp.score}p</span>
       </div>
       <div class="seat-meta-line">
         <span class="mini-chip">🂠 ${opp.cardCount}</span>
         ${seatStateChip}
-        ${isChooser ? '<span class="mini-chip">Alege</span>' : ''}
-        ${isTurn ? '<span class="mini-chip turn-chip">La rând</span>' : ''}
+        ${isChooser ? '<span class="mini-chip mobile-hide-chip">Alege</span>' : ''}
+        ${isTurn ? '<span class="mini-chip turn-chip mobile-hide-chip">La rând</span>' : ''}
         ${timerBadgeHtml}
         ${renderCapturedBadges(opp, g.currentSubgame)}
       </div>
@@ -1378,14 +1379,14 @@ function renderGame(room) {
         : '';
     mySeatBar.className = `my-seat-bar${myTurn ? ' my-turn' : ''}`;
     mySeatBar.innerHTML = `
-      <span class="inline-user-cell">
+      <span class="inline-user-cell seat-user-truncate">
         ${renderAvatarHtml(me.nickname, me.avatarUrl, 'xs')}
-        <strong>${escapeHtml(me.nickname)} (Tu)</strong>
+        <strong class="my-seat-name">${escapeHtml(me.nickname)}<span class="mobile-hide-chip"> (Tu)</span></strong>
       </span>
-      <span class="seat-score ${myScoreClass}">Scor: ${me.score}p</span>
-      ${me.isAfk ? '<span class="mini-chip afk-chip">💤 Mod AFK</span>' : ''}
-      ${g.chooserId === me.id ? '<span class="mini-chip">Alegătorul rundei</span>' : ''}
-      ${myTurn ? '<span class="mini-chip turn-chip">Este rândul tău!</span>' : ''}
+      <span class="seat-score ${myScoreClass}"><span class="mobile-hide-chip">Scor: </span>${me.score}p</span>
+      ${me.isAfk ? '<span class="mini-chip afk-chip">💤 <span class="mobile-hide-chip">Mod </span>AFK</span>' : ''}
+      ${g.chooserId === me.id ? '<span class="mini-chip mobile-hide-chip">Alegătorul rundei</span>' : ''}
+      ${myTurn ? '<span class="mini-chip turn-chip mobile-hide-chip">Este rândul tău!</span>' : ''}
       ${myTimerHtml}
       ${renderCapturedBadges(me, g.currentSubgame)}
     `;
