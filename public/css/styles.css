@@ -2164,15 +2164,51 @@ body[data-table-theme='noir'] .playing-card.card-back {
 
   #screen-game .my-hand .playing-card + .playing-card {
     margin-left: -12px;
+    box-shadow: -3px 0 8px rgba(0, 0, 0, 0.38), 0 6px 14px rgba(0, 0, 0, 0.36);
+  }
+
+  /* Pe telefon cărțile din evantai se suprapun: cărțile indisponibile rămân 100% opace (fără transparență alpha)
+     ca să nu se adune 2 straturi semitransparente într-o dungă albă la îmbinare */
+  #screen-game .my-hand .playing-card.disabled-card {
+    opacity: 1;
+    filter: none;
+    background: #787d7b;
+    border-color: #545a57;
+  }
+
+  #screen-game .my-hand .playing-card.disabled-card.black {
+    color: #25292d;
+  }
+
+  #screen-game .my-hand .playing-card.disabled-card.red {
+    color: #78252c;
+  }
+
+  #screen-game .my-hand .playing-card.playable {
+    box-shadow: -3px 0 8px rgba(0, 0, 0, 0.34), 0 8px 20px rgba(38, 184, 119, 0.35);
+  }
+
+  #screen-game .my-hand .playing-card.card-deal-enter {
+    animation-name: cardDealEnterMobile;
   }
 
   #screen-game .my-hand .playing-card.selected-confirm {
     transform: translateY(-14px) scale(1.04);
     z-index: 6;
+    box-shadow: 0 0 0 3px rgba(247, 214, 131, 0.38), 0 14px 28px rgba(0, 0, 0, 0.55);
   }
 
   #screen-game .my-hand .playing-card.playable:hover {
     transform: translateY(-10px);
+  }
+}
+
+@keyframes cardDealEnterMobile {
+  from {
+    translate: 0 12px;
+  }
+  to {
+    translate: 0 0;
   }
 }
 
