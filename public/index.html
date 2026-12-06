@@ -1259,10 +1259,16 @@
         <button type="button" class="stats-tab admin-tab" data-admin-tab="matches">
           🃏 Istoric Meciuri <span id="admin-tab-matches-pill" class="mini-chip">0</span>
         </button>
+        <button type="button" class="stats-tab admin-tab" data-admin-tab="versions">
+          🏷️ Versiuni <span id="admin-tab-versions-pill" class="mini-chip turn-chip">V1.0</span>
+        </button>
       </div>
       <div id="admin-dashboard-body" class="modal-body"></div>
     </div>
   </div>
+
+  <!-- Etichetă discretă de versiune în colțul din dreapta-jos -->
+  <div id="app-version-corner" class="app-version-corner" aria-label="Versiune joc"></div>
 
   <script src="/vendor/supabase/supabase.js"></script>
   <script src="/socket.io/socket.io.js"></script>

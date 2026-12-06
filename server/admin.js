@@ -7,6 +7,7 @@ const {
   createServiceClient,
   verifyAccessToken,
 } = require('./auth');
+const { getVersionHistory, getCurrentVersionInfo } = require('./versionHistory');
 
 const PRESENCE_TOUCH_COOLDOWN_MS = 5 * 60 * 1000; // max 1 update DB / 5 minute per utilizator
 const lastPresenceTouchByUser = new Map();
@@ -245,6 +246,8 @@ async function getAdminOverview({ accessToken, getLiveServerStats }) {
   return {
     ok: true,
     generatedAt: new Date().toISOString(),
+    currentVersion: getCurrentVersionInfo(),
+    versionHistory: getVersionHistory(),
     live,
     kpis,
     matchesBySize: dbStats.matchesBySize || {},

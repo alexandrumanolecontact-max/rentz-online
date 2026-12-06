@@ -4,6 +4,7 @@
   "description": "Multiplayer Rentz card game in browser",
   "main": "server/index.js",
   "scripts": {
+    "postinstall": "node scripts/sync-version-manifest.js",
     "start": "node server/index.js",
     "test": "node tests/game.test.js"
   },

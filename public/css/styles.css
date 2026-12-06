@@ -4022,3 +4022,100 @@ html[data-auth-boot='restoring'] #screen-auth #despre-rentz {
 html[data-auth-boot='restoring'] #screen-auth .auth-restoring-box {
   display: flex;
 }
+
+
+/* ==================== ETICHETĂ COLȚ VERSIUNE JOC & RUBRICĂ VERSIUNI ADMIN ==================== */
+
+.app-version-corner {
+  position: fixed;
+  right: 10px;
+  bottom: 7px;
+  z-index: 900;
+  pointer-events: none;
+  user-select: none;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: rgba(243, 247, 244, 0.5);
+  background: rgba(7, 17, 13, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 6px;
+  padding: 2px 7px;
+}
+
+.app-version-corner:empty {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .app-version-corner {
+    right: 5px;
+    bottom: 2px;
+    font-size: 0.6rem;
+    padding: 1px 5px;
+    opacity: 0.68;
+  }
+}
+
+.admin-version-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-version-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 11px;
+  background: rgba(8, 20, 15, 0.72);
+  border: 1px solid var(--border-subtle);
+}
+
+.admin-version-row.is-latest {
+  border-color: var(--gold-bright);
+  background: linear-gradient(135deg, rgba(234, 191, 96, 0.11), rgba(8, 20, 15, 0.85));
+}
+
+.admin-version-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.admin-version-badge {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.84rem;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: rgba(234, 191, 96, 0.16);
+  border: 1px solid rgba(234, 191, 96, 0.45);
+  color: var(--gold-bright);
+  flex-shrink: 0;
+}
+
+.admin-version-subject {
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: var(--text-main);
+  line-height: 1.38;
+  word-break: break-word;
+}
+
+.admin-version-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  font-family: 'JetBrains Mono', monospace;
+  flex-shrink: 0;
+}

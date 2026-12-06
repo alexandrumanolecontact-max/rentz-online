@@ -23,6 +23,7 @@ import {
 const LOCAL_PREFS_KEY = 'rentz_user_prefs';
 const LOCAL_CACHED_USER_KEY = 'rentz_cached_user_v1';
 const LOCAL_CACHED_AUTH_CFG_KEY = 'rentz_auth_cfg_v1';
+const LOCAL_APP_VERSION_KEY = 'rentz_app_version_v1';
 
 function saveCachedSessionUser(user) {
   try {
@@ -260,7 +261,31 @@ const adminGeneratedAt = document.getElementById('admin-generated-at');
 const adminTabLivePill = document.getElementById('admin-tab-live-pill');
 const adminTabUsersPill = document.getElementById('admin-tab-users-pill');
 const adminTabMatchesPill = document.getElementById('admin-tab-matches-pill');
+const adminTabVersionsPill = document.getElementById('admin-tab-versions-pill');
 const adminDashboardBody = document.getElementById('admin-dashboard-body');
+const appVersionCorner = document.getElementById('app-version-corner');
+
+function setDisplayedAppVersion(versionStr) {
+  if (typeof versionStr !== 'string' || !versionStr.trim()) return;
+  const clean = versionStr.trim();
+  if (appVersionCorner) {
+    appVersionCorner.textContent = clean;
+  }
+  try {
+    localStorage.setItem(LOCAL_APP_VERSION_KEY, clean);
+  } catch {
+    // Ignorăm dacă localStorage este restricționat
+  }
+}
+
+try {
+  const cachedVer = localStorage.getItem(LOCAL_APP_VERSION_KEY);
+  if (cachedVer && appVersionCorner) {
+    appVersionCorner.textContent = cachedVer;
+  }
+} catch {
+  // Ignorăm
+}
 const gameInvitePopup = document.getElementById('game-invite-popup');
 const invitePopupAvatar = document.getElementById('invite-popup-avatar');
 const invitePopupTitle = document.getElementById('invite-popup-title');
@@ -363,6 +388,9 @@ function loadCachedAuthConfig() {
 async function fetchFreshAuthConfig() {
   const res = await fetch('/api/auth/config');
   const cfg = await res.json();
+  if (cfg?.appVersion) {
+    setDisplayedAppVersion(cfg.appVersion);
+  }
   if (cfg?.configured && cfg.supabaseUrl && cfg.supabaseAnonKey) {
     try {
       localStorage.setItem(
@@ -528,6 +556,9 @@ function emitSessionInit() {
       return;
     }
     state.user = res.user;
+    if (res.appVersion) {
+      setDisplayedAppVersion(res.appVersion);
+    }
     saveCachedSessionUser(res.user);
     if (res.user?.preferences) {
       applyUserPreferences(res.user.preferences);
@@ -3884,6 +3915,8 @@ const adminState = {
   loading: false,
   userSearch: '',
   userSort: 'recent_seen', // 'recent_seen' | 'newest' | 'most_matches'
+  versionSearch: '',
+  versionOrder: 'desc', // 'desc' (cele mai noi) | 'asc' (de la V1.0)
 };
 
 function formatUptimeRo(seconds) {
@@ -3954,6 +3987,12 @@ async function fetchAdminOverview({ showErrors = true } = {}) {
     }
     if (adminTabMatchesPill) {
       adminTabMatchesPill.textContent = String(data.kpis?.totalMatches ?? 0);
+    }
+    if (data.currentVersion?.version) {
+      setDisplayedAppVersion(data.currentVersion.version);
+      if (adminTabVersionsPill) {
+        adminTabVersionsPill.textContent = data.currentVersion.version;
+      }
     }
     renderAdminDashboardBody();
   } catch {
@@ -4370,6 +4409,91 @@ function renderAdminMatchesTab(data) {
   return `<div class="match-history-list">${cardsHtml}</div>`;
 }
 
+function renderAdminVersionsTab(data) {
+  const rawList = Array.isArray(data.versionHistory) ? data.versionHistory : [];
+  const cur = data.currentVersion || rawList[rawList.length - 1] || { version: 'V1.0' };
+  const q = adminState.versionSearch.trim().toLowerCase();
+
+  let list = rawList.slice();
+  if (adminState.versionOrder === 'desc') {
+    list.reverse();
+  }
+  if (q) {
+    list = list.filter(
+      (v) =>
+        String(v.version || '')
+          .toLowerCase()
+          .includes(q) ||
+        String(v.subject || '')
+          .toLowerCase()
+          .includes(q) ||
+        String(v.shortHash || '')
+          .toLowerCase()
+          .includes(q)
+    );
+  }
+
+  const rowsHtml =
+    list.length > 0
+      ? list
+          .map((v) => {
+            const extraChip = v.isLatest
+              ? ' <span class="mini-chip good-chip">🟢 Activă acum</span>'
+              : v.isInitial
+              ? ' <span class="mini-chip">🏁 Primul commit</span>'
+              : '';
+            return `
+              <div class="admin-version-row${v.isLatest ? ' is-latest' : ''}">
+                <div class="admin-version-main">
+                  <span class="admin-version-badge">${escapeHtml(v.version)}</span>
+                  <span class="admin-version-subject">${escapeHtml(v.subject)}${extraChip}</span>
+                </div>
+                <div class="admin-version-meta">
+                  <span>#${escapeHtml(v.shortHash || '')}</span>
+                  ${v.date ? `<span>· ${escapeHtml(formatDateTimeRo(v.date))}</span>` : ''}
+                </div>
+              </div>
+            `;
+          })
+          .join('')
+      : `<p class="settings-hint">Nicio versiune nu corespunde căutării.</p>`;
+
+  return `
+    <div class="admin-live-strip" style="grid-template-columns: repeat(2, minmax(0, 1fr))">
+      <div class="admin-live-pill-box">
+        <span class="kpi-label">🏷️ Versiune activă în producție</span>
+        <strong>${escapeHtml(cur.version)} — Commit #${cur.commitNumber || rawList.length}</strong>
+        <span class="kpi-sub">${escapeHtml(cur.subject || '')}</span>
+      </div>
+      <div class="admin-live-pill-box">
+        <span class="kpi-label">📜 Regula de numerotare</span>
+        <strong>${rawList.length} versiuni înregistrate</strong>
+        <span class="kpi-sub">V1.0 = primul commit · +0.1 automat la fiecare commit nou</span>
+      </div>
+    </div>
+
+    <div class="admin-toolbar">
+      <input
+        type="search"
+        id="input-admin-version-search"
+        class="text-input"
+        placeholder="Caută după versiune (ex: V3.2), cuvânt din commit sau hash..."
+        value="${escapeHtml(adminState.versionSearch)}"
+      />
+      <div class="admin-sort-pills">
+        <button type="button" class="pref-pill js-admin-ver-order${
+          adminState.versionOrder === 'desc' ? ' active' : ''
+        }" data-order="desc">Cele mai noi (${escapeHtml(cur.version)} → V1.0)</button>
+        <button type="button" class="pref-pill js-admin-ver-order${
+          adminState.versionOrder === 'asc' ? ' active' : ''
+        }" data-order="asc">De la început (V1.0 → ${escapeHtml(cur.version)})</button>
+      </div>
+    </div>
+
+    <div class="admin-version-list">${rowsHtml}</div>
+  `;
+}
+
 function attachAdminBodyListeners() {
   adminDashboardBody?.querySelectorAll('.js-admin-open-profile').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -4398,6 +4522,27 @@ function attachAdminBodyListeners() {
       renderAdminDashboardBody();
     });
   });
+
+  const verSearchInput = document.getElementById('input-admin-version-search');
+  if (verSearchInput) {
+    verSearchInput.addEventListener('input', (e) => {
+      const pos = e.target.selectionStart;
+      adminState.versionSearch = e.target.value;
+      renderAdminDashboardBody();
+      const nextInput = document.getElementById('input-admin-version-search');
+      if (nextInput) {
+        nextInput.focus();
+        if (typeof pos === 'number') nextInput.setSelectionRange(pos, pos);
+      }
+    });
+  }
+
+  adminDashboardBody?.querySelectorAll('.js-admin-ver-order').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      adminState.versionOrder = btn.dataset.order || 'desc';
+      renderAdminDashboardBody();
+    });
+  });
 }
 
 function renderAdminDashboardBody() {
@@ -4408,6 +4553,8 @@ function renderAdminDashboardBody() {
     adminDashboardBody.innerHTML = renderAdminUsersTab(adminState.data);
   } else if (adminState.activeTab === 'matches') {
     adminDashboardBody.innerHTML = renderAdminMatchesTab(adminState.data);
+  } else if (adminState.activeTab === 'versions') {
+    adminDashboardBody.innerHTML = renderAdminVersionsTab(adminState.data);
   } else {
     adminDashboardBody.innerHTML = renderAdminOverviewTab(adminState.data);
   }

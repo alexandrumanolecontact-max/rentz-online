@@ -986,6 +986,32 @@ async function runTests() {
   assert.strictEqual(snap.botsActive, 1);
   assert.strictEqual(snap.rooms[0].players.length, 2);
 
+  console.log('17. Verificare sistem versiuni: V1.0 pe primul commit, +0.1/commit, /api/version si istoric complet...');
+  const {
+    formatVersionFromIndex,
+    getVersionHistory,
+    getCurrentVersionInfo,
+  } = require('../server/versionHistory');
+  assert.strictEqual(formatVersionFromIndex(0), 'V1.0');
+  assert.strictEqual(formatVersionFromIndex(1), 'V1.1');
+  assert.strictEqual(formatVersionFromIndex(9), 'V1.9');
+  assert.strictEqual(formatVersionFromIndex(10), 'V2.0');
+  assert.strictEqual(formatVersionFromIndex(35), 'V4.5');
+
+  const verHistory = getVersionHistory();
+  assert(verHistory.length >= 35, 'Istoricul trebuie sa contina cel putin cele 35 de commit-uri!');
+  assert.strictEqual(verHistory[0].version, 'V1.0');
+  assert.strictEqual(verHistory[0].subject, 'Initial Rentz multiplayer game');
+  assert.strictEqual(verHistory[0].isInitial, true);
+  assert.strictEqual(verHistory[verHistory.length - 1].isLatest, true);
+  assert.strictEqual(verHistory[verHistory.length - 1].version, getCurrentVersionInfo().version);
+
+  const verApiRes = await fetch(`${baseUrl}/api/version`);
+  assert.strictEqual(verApiRes.status, 200);
+  const verApiJson = await verApiRes.json();
+  assert.strictEqual(verApiJson.ok, true);
+  assert.strictEqual(verApiJson.version, getCurrentVersionInfo().version);
+
   io.close();
   await new Promise((resolve) => server.close(resolve));
 

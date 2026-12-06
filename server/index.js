@@ -9,6 +9,10 @@ const { ALLOWED_EMOTES } = require('./rulesConfig');
 const { saveCompletedMatch, getProfileStats, getPublicPlayerProfile } = require('./stats');
 const { touchUserPresenceServer, getAdminOverview } = require('./admin');
 const {
+  getCurrentVersionInfo,
+  syncVersionHistoryFromGitHubIfShallow,
+} = require('./versionHistory');
+const {
   getFriendsOverview,
   searchUsersForFriendship,
   sendFriendRequest,
@@ -106,12 +110,18 @@ function distSubpath() {
 }
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true });
+  res.json({ ok: true, version: getCurrentVersionInfo().version });
+});
+
+app.get('/api/version', (_req, res) => {
+  const cur = getCurrentVersionInfo();
+  res.json({ ok: true, version: cur.version, commitNumber: cur.commitNumber });
 });
 
 app.get('/api/auth/config', (_req, res) => {
   res.json({
     ok: true,
+    appVersion: getCurrentVersionInfo().version,
     configured: isAuthConfigured(),
     serviceRoleConfigured: isServiceRoleConfigured(),
     supabaseUrl: isAuthConfigured() ? SUPABASE_URL : '',
@@ -580,6 +590,7 @@ io.on('connection', (socket) => {
       if (typeof ack === 'function') {
         ack({
           ok: true,
+          appVersion: getCurrentVersionInfo().version,
           user: verified.user,
           reconnected: true,
           room: roomManager.serializeRoomForPlayer(recon.room, playerId),
@@ -593,6 +604,7 @@ io.on('connection', (socket) => {
     if (typeof ack === 'function') {
       ack({
         ok: true,
+        appVersion: getCurrentVersionInfo().version,
         user: verified.user,
         reconnected: false,
         publicRooms: roomManager.getPublicRoomsList(),
@@ -1055,8 +1067,11 @@ io.on('connection', (socket) => {
 });
 
 if (require.main === module) {
+  syncVersionHistoryFromGitHubIfShallow().catch(() => {});
   server.listen(PORT, () => {
-    console.log(`Serverul Rentz ruleaza la adresa: http://localhost:${PORT}`);
+    console.log(
+      `Serverul Rentz (${getCurrentVersionInfo().version}) ruleaza la adresa: http://localhost:${PORT}`
+    );
   });
 }
 
