@@ -3984,3 +3984,41 @@ body[data-table-theme='noir'] .playing-card.card-back {
 .admin-room-card.in-game {
   border-left: 3px solid var(--emerald);
 }
+
+
+/* ==================== RESTAURARE INSTANTANEE SESIUNE (FĂRĂ FLASH DE LOGIN) ==================== */
+
+.auth-restoring-box {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px 16px;
+  margin-top: 8px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+  color: var(--gold-bright);
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+html[data-auth-boot='menu'] #screen-auth {
+  display: none !important;
+}
+
+html[data-auth-boot='menu'] #screen-menu {
+  display: block;
+}
+
+html[data-auth-boot='restoring'] #screen-auth .brand-subtitle,
+html[data-auth-boot='restoring'] #screen-auth #auth-tabs,
+html[data-auth-boot='restoring'] #screen-auth .stack-form,
+html[data-auth-boot='restoring'] #screen-auth .auth-quick-links,
+html[data-auth-boot='restoring'] #screen-auth #despre-rentz {
+  display: none !important;
+}
+
+html[data-auth-boot='restoring'] #screen-auth .auth-restoring-box {
+  display: flex;
+}

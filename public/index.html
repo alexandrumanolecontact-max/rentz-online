@@ -58,6 +58,7 @@
     rel="stylesheet"
   />
   <link rel="stylesheet" href="/css/styles.css" />
+  <script src="/js/boot.js"></script>
 
   <!-- Date Structurate Schema.org pentru Google (VideoGame + WebApplication + FAQPage) -->
   <script type="application/ld+json">
@@ -182,6 +183,11 @@
       </div>
       <h1 class="brand-title">RENTZ</h1>
       <p class="brand-subtitle">Intră în contul tău pentru a juca alături de prieteni</p>
+
+      <div id="auth-restoring-box" class="auth-restoring-box">
+        <span class="online-dot" aria-hidden="true"></span>
+        <span>Se intră în contul tău...</span>
+      </div>
 
       <!-- Avertizare vizibilă doar până când se adaugă cheile Supabase în Environment -->
       <div id="auth-setup-banner" class="setup-alert hidden">

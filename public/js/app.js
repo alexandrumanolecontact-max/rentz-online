@@ -21,6 +21,48 @@ import {
 } from './animations.js';
 
 const LOCAL_PREFS_KEY = 'rentz_user_prefs';
+const LOCAL_CACHED_USER_KEY = 'rentz_cached_user_v1';
+const LOCAL_CACHED_AUTH_CFG_KEY = 'rentz_auth_cfg_v1';
+
+function saveCachedSessionUser(user) {
+  try {
+    if (!user || !user.id) {
+      localStorage.removeItem(LOCAL_CACHED_USER_KEY);
+      return;
+    }
+    localStorage.setItem(
+      LOCAL_CACHED_USER_KEY,
+      JSON.stringify({
+        id: user.id,
+        email: user.email || '',
+        accountUsername: user.accountUsername || '',
+        displayName: user.displayName || null,
+        avatarUrl: user.avatarUrl || null,
+        isAdmin: Boolean(user.isAdmin),
+        cooldownDays: user.cooldownDays || 5,
+        displayNameChangedAt: user.displayNameChangedAt || null,
+        nextDisplayNameChangeAt: user.nextDisplayNameChangeAt || null,
+      })
+    );
+  } catch {
+    // Ignorăm dacă localStorage este plin sau restricționat
+  }
+}
+
+function loadCachedSessionUser() {
+  try {
+    const raw = localStorage.getItem(LOCAL_CACHED_USER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && parsed.id ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearAuthBootState() {
+  delete document.documentElement.dataset.authBoot;
+}
 
 function loadLocalPrefs() {
   try {
@@ -299,22 +341,85 @@ function syncMenuHeader() {
     headerUserAvatar.innerHTML = renderAvatarHtml(name, state.user?.avatarUrl, 'sm');
   }
   btnOpenAdmin?.classList.toggle('hidden', !state.user?.isAdmin);
+  if (state.user?.id) {
+    saveCachedSessionUser(state.user);
+  }
 }
 
 /* ==================== INIȚIALIZARE SUPABASE & SESIUNE ==================== */
+
+function loadCachedAuthConfig() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LOCAL_CACHED_AUTH_CFG_KEY) || 'null');
+    if (parsed?.configured && parsed.supabaseUrl && parsed.supabaseAnonKey) {
+      return parsed;
+    }
+  } catch {
+    // Ignorăm cache invalid
+  }
+  return null;
+}
+
+async function fetchFreshAuthConfig() {
+  const res = await fetch('/api/auth/config');
+  const cfg = await res.json();
+  if (cfg?.configured && cfg.supabaseUrl && cfg.supabaseAnonKey) {
+    try {
+      localStorage.setItem(
+        LOCAL_CACHED_AUTH_CFG_KEY,
+        JSON.stringify({
+          configured: true,
+          supabaseUrl: cfg.supabaseUrl,
+          supabaseAnonKey: cfg.supabaseAnonKey,
+        })
+      );
+    } catch {
+      // Ignorăm erori localStorage
+    }
+  }
+  return cfg;
+}
 
 async function initAuth() {
   const hashIndicatesRecovery = window.location.hash.includes('type=recovery');
   if (hashIndicatesRecovery) {
     state.inPasswordRecovery = true;
+    clearAuthBootState();
+  }
+
+  // Dacă utilizatorul este deja logat pe acest telefon/browser, hidratăm instant contul și meniul la 0ms
+  const bootMode = document.documentElement.dataset.authBoot || '';
+  if (!state.inPasswordRecovery && bootMode === 'menu') {
+    const cachedUser = loadCachedSessionUser();
+    if (cachedUser?.displayName) {
+      state.user = cachedUser;
+      syncMenuHeader();
+      showScreen('menu');
+      clearAuthBootState();
+    }
+  }
+
+  // Pornim conexiunea WebSocket în paralel ca reconectarea să fie aproape instantanee
+  if (!state.inPasswordRecovery && (bootMode === 'menu' || bootMode === 'restoring')) {
+    if (!socket.connected) {
+      socket.connect();
+    }
   }
 
   try {
-    const res = await fetch('/api/auth/config');
-    const cfg = await res.json();
+    let cfg = loadCachedAuthConfig();
+    if (cfg) {
+      // Reîmprospătăm în fundal fără a bloca intrarea în cont
+      fetchFreshAuthConfig().catch(() => {});
+    } else {
+      cfg = await fetchFreshAuthConfig();
+    }
+
     state.authConfigured = Boolean(cfg.configured);
 
     if (!state.authConfigured) {
+      saveCachedSessionUser(null);
+      clearAuthBootState();
       authSetupBanner.classList.remove('hidden');
       showScreen('auth');
       switchAuthView('login');
@@ -327,6 +432,7 @@ async function initAuth() {
     supabaseClient.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') {
         state.inPasswordRecovery = true;
+        clearAuthBootState();
         showScreen('auth');
         switchAuthView('reset');
         return;
@@ -338,6 +444,8 @@ async function initAuth() {
           connectAuthenticatedSocket(session.access_token);
         }
       } else if (event === 'SIGNED_OUT') {
+        saveCachedSessionUser(null);
+        clearAuthBootState();
         state.user = null;
         state.accessToken = '';
         state.room = null;
@@ -350,6 +458,7 @@ async function initAuth() {
 
     const { data } = await supabaseClient.auth.getSession();
     if (state.inPasswordRecovery) {
+      clearAuthBootState();
       showScreen('auth');
       switchAuthView('reset');
       return;
@@ -359,10 +468,18 @@ async function initAuth() {
       state.accessToken = data.session.access_token;
       connectAuthenticatedSocket(data.session.access_token);
     } else {
+      saveCachedSessionUser(null);
+      clearAuthBootState();
+      state.user = null;
       showScreen('auth');
       switchAuthView('login');
     }
   } catch {
+    if (!state.user) {
+      clearAuthBootState();
+      showScreen('auth');
+      switchAuthView('login');
+    }
     showToast('Nu s-a putut încărca configurația serverului.', true);
   }
 }
@@ -387,18 +504,31 @@ function applyUserPreferences(serverPrefs) {
   syncSettingsPreferencesControls();
 }
 
+let sessionInitInFlightKey = '';
+
 function emitSessionInit() {
   if (!state.accessToken) return;
+  const currentKey = `${socket.id || 'pending'}_${state.accessToken}`;
+  if (sessionInitInFlightKey === currentKey) return;
+  sessionInitInFlightKey = currentKey;
+
   socket.emit('session:init', { accessToken: state.accessToken }, (res) => {
+    if (sessionInitInFlightKey === currentKey) {
+      sessionInitInFlightKey = '';
+    }
+    clearAuthBootState();
     if (!res || !res.ok) {
       if (res?.authRequired) {
+        saveCachedSessionUser(null);
         supabaseClient?.auth.signOut();
+        state.user = null;
         showScreen('auth');
         switchAuthView('login');
       }
       return;
     }
     state.user = res.user;
+    saveCachedSessionUser(res.user);
     if (res.user?.preferences) {
       applyUserPreferences(res.user.preferences);
     }
@@ -432,9 +562,14 @@ function emitSessionInit() {
 }
 
 socket.on('connect', () => {
+  sessionInitInFlightKey = '';
   if (state.accessToken && !state.inPasswordRecovery) {
     emitSessionInit();
   }
+});
+
+socket.on('disconnect', () => {
+  sessionInitInFlightKey = '';
 });
 
 socket.on('room:state', (roomPayload) => {
@@ -592,6 +727,7 @@ formLogin.addEventListener('submit', async (e) => {
     }
 
     state.user = data.user;
+    saveCachedSessionUser(data.user);
     loginPassword.value = '';
     if (supabaseClient && data.session) {
       await supabaseClient.auth.setSession(data.session);
@@ -692,16 +828,25 @@ formSetupName.addEventListener('submit', async (e) => {
 });
 
 async function performLogout() {
-  socket.emit('session:logout', {}, async () => {
-    if (supabaseClient) {
+  saveCachedSessionUser(null);
+  clearAuthBootState();
+  if (socket.connected) {
+    socket.emit('session:logout', {});
+  }
+  if (supabaseClient) {
+    try {
       await supabaseClient.auth.signOut();
+    } catch {
+      // Ignorăm erorile de rețea la deconectare
     }
-    state.user = null;
-    state.accessToken = '';
-    state.room = null;
-    showScreen('auth');
-    switchAuthView('login');
-  });
+  }
+  state.user = null;
+  state.accessToken = '';
+  state.room = null;
+  btnOpenAdmin?.classList.add('hidden');
+  modalAdminDashboard?.classList.add('hidden');
+  showScreen('auth');
+  switchAuthView('login');
 }
 
 btnSetupLogout.addEventListener('click', performLogout);

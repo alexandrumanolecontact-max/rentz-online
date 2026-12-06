@@ -1,7 +1,8 @@
-const CACHE_NAME = 'rentz-pwa-v11';
+const CACHE_NAME = 'rentz-pwa-v12';
 const PRECACHE_URLS = [
   '/',
   '/css/styles.css',
+  '/js/boot.js',
   '/js/app.js',
   '/js/cards.js',
   '/js/animations.js',
