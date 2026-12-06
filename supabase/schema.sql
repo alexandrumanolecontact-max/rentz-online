@@ -362,3 +362,77 @@ create policy "Stergere prietenie sau cerere"
   using ((select auth.uid()) = requester_id or (select auth.uid()) = addressee_id);
 
 notify pgrst, 'reload schema';
+
+
+-- 8. Prezenta Zilnica & Statistici Panou Administrator
+alter table public.profiles
+  add column if not exists last_seen_at timestamptz;
+
+create index if not exists idx_profiles_last_seen_at
+  on public.profiles (last_seen_at desc nulls last);
+
+create index if not exists idx_profiles_created_at
+  on public.profiles (created_at desc);
+
+create table if not exists public.user_daily_activity (
+  activity_date date not null,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  first_seen_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now(),
+  visits_count integer not null default 1,
+  primary key (activity_date, user_id)
+);
+
+create index if not exists idx_user_daily_activity_user_date
+  on public.user_daily_activity (user_id, activity_date desc);
+
+alter table public.user_daily_activity enable row level security;
+
+revoke all on table public.user_daily_activity from public, anon, authenticated;
+grant all on table public.user_daily_activity to service_role;
+
+drop policy if exists "Acces exclusiv server pe activitatea zilnica" on public.user_daily_activity;
+create policy "Acces exclusiv server pe activitatea zilnica"
+  on public.user_daily_activity
+  for all
+  to service_role
+  using (true)
+  with check (true);
+
+create or replace function public.record_user_presence(p_user_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_today date;
+begin
+  if p_user_id is null then
+    return;
+  end if;
+
+  v_today := (now() at time zone 'Europe/Bucharest')::date;
+
+  update public.profiles
+  set last_seen_at = now()
+  where id = p_user_id
+    and (last_seen_at is null or last_seen_at < now() - interval '5 minutes');
+
+  insert into public.user_daily_activity (activity_date, user_id, first_seen_at, last_seen_at, visits_count)
+  values (v_today, p_user_id, now(), now(), 1)
+  on conflict (activity_date, user_id) do update
+  set last_seen_at = now(),
+      visits_count = case
+        when public.user_daily_activity.last_seen_at < now() - interval '15 minutes'
+          then public.user_daily_activity.visits_count + 1
+        else public.user_daily_activity.visits_count
+      end
+  where public.user_daily_activity.last_seen_at < now() - interval '5 minutes';
+end;
+$$;
+
+revoke all on function public.record_user_presence(uuid) from public, anon, authenticated;
+grant execute on function public.record_user_presence(uuid) to service_role;
+
+notify pgrst, 'reload schema';

@@ -1,5 +1,11 @@
 const crypto = require('crypto');
-const { MIN_PLAYERS, MAX_PLAYERS, TIMERS, ALLOWED_TURN_SECONDS } = require('./rulesConfig');
+const {
+  MIN_PLAYERS,
+  MAX_PLAYERS,
+  TIMERS,
+  ALLOWED_TURN_SECONDS,
+  SUBGAMES,
+} = require('./rulesConfig');
 const { RentzGame } = require('./gameEngine');
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -683,6 +689,96 @@ class RoomManager {
       return b.createdAt - a.createdAt;
     });
     return candidates[0];
+  }
+
+  getAdminLiveSnapshot() {
+    let lobbiesCount = 0;
+    let inGameCount = 0;
+    let publicRoomsCount = 0;
+    let privateRoomsCount = 0;
+    let humansInRooms = 0;
+    let humansInGame = 0;
+    let botsActive = 0;
+    const rooms = [];
+
+    for (const room of this.rooms.values()) {
+      const isInGame = room.status === 'in_game';
+      if (isInGame) inGameCount += 1;
+      else lobbiesCount += 1;
+
+      if (room.isPublic) publicRoomsCount += 1;
+      else privateRoomsCount += 1;
+
+      const game = room.game;
+      const subObj = game?.currentSubgame
+        ? SUBGAMES.find((s) => s.id === game.currentSubgame)
+        : null;
+
+      const players = room.players.map((p) => {
+        const isBot = Boolean(p.isBot);
+        if (isBot) {
+          botsActive += 1;
+        } else {
+          humansInRooms += 1;
+          if (isInGame) humansInGame += 1;
+        }
+        const seatMeta = game?.seatMeta?.[p.id] || null;
+        return {
+          id: p.id,
+          nickname: p.nickname,
+          avatarUrl: p.avatarUrl || null,
+          isBot,
+          isHost: p.id === room.hostId,
+          connected: Boolean(p.connected),
+          ready: Boolean(p.ready),
+          isAfk: Boolean(seatMeta?.isAfk),
+          score: game?.scores?.[p.id] ?? 0,
+        };
+      });
+
+      rooms.push({
+        code: room.code,
+        roomName: room.roomName || 'Cameră Rentz',
+        status: room.status,
+        isPublic: Boolean(room.isPublic),
+        minPlayers: room.minPlayers,
+        maxPlayers: room.maxPlayers,
+        createdAt: room.createdAt,
+        lastActivityAt: room.lastActivityAt || room.createdAt,
+        settings: {
+          turnSeconds: 30,
+          allowBlind: true,
+          gamePreset: 'full',
+          requireFullRoom: false,
+          ...(room.settings || {}),
+        },
+        roundNumber: game?.roundNumber || null,
+        totalRounds: game?.totalRounds || null,
+        phase: game?.phase || null,
+        subgameName: subObj?.name || null,
+        isBlindRound: Boolean(game?.isBlindRound),
+        players,
+      });
+    }
+
+    rooms.sort((a, b) => {
+      if ((a.status === 'in_game') !== (b.status === 'in_game')) {
+        return a.status === 'in_game' ? -1 : 1;
+      }
+      return b.createdAt - a.createdAt;
+    });
+
+    return {
+      totalRooms: rooms.length,
+      lobbiesCount,
+      inGameCount,
+      publicRoomsCount,
+      privateRoomsCount,
+      humansInRooms,
+      humansInGame,
+      botsActive,
+      rooms,
+    };
   }
 
   serializeRoomForPlayer(room, viewerId) {

@@ -935,6 +935,57 @@ async function runTests() {
   );
   aiGame.destroy();
 
+  console.log('16. Verificare Panou Administrator: acces strict pe cele 2 conturi autorizate + snapshot live...');
+  const { isAdminUser } = require('../server/auth');
+  assert.strictEqual(
+    isAdminUser({ accountUsername: 'contfinal2', email: 'manole.mail99@gmail.com' }),
+    true,
+    'Contul contfinal2 + manole.mail99@gmail.com trebuie recunoscut ca Admin!'
+  );
+  assert.strictEqual(
+    isAdminUser({ accountUsername: 'alexdga99', email: 'alexandru.manole.contact@gmail.com' }),
+    true,
+    'Contul alexdga99 + alexandru.manole.contact@gmail.com trebuie recunoscut ca Admin!'
+  );
+  assert.strictEqual(
+    isAdminUser({ accountUsername: 'CONTFINAL2', email: 'MANOLE.MAIL99@GMAIL.COM' }),
+    true,
+    'Verificarea Admin trebuie sa fie case-insensitive!'
+  );
+  assert.strictEqual(
+    isAdminUser({ accountUsername: 'contfinal2', email: 'altcineva@gmail.com' }),
+    false,
+    'Username admin cu alt email NU are voie sa primeasca acces Admin!'
+  );
+  assert.strictEqual(
+    isAdminUser({ accountUsername: 'alt_user', email: 'manole.mail99@gmail.com' }),
+    false,
+    'Email admin cu alt username NU are voie sa primeasca acces Admin!'
+  );
+  assert.strictEqual(
+    isAdminUser({ accountUsername: 'jucator_normal', email: 'jucator@example.com' }),
+    false,
+    'Un cont obisnuit NU are voie sa fie Admin!'
+  );
+
+  const unauthAdminRes = await fetch(`${baseUrl}/api/admin/overview`);
+  assert.strictEqual(
+    unauthAdminRes.status,
+    401,
+    'Ruta /api/admin/overview fara token valid trebuie sa raspunda cu 401!'
+  );
+
+  const rmSnap = new RoomManager();
+  rmSnap.createRoom('adm1', 'HostSnap', 's_adm1', '', null, { isPublic: true });
+  rmSnap.addBotToLobby('adm1');
+  const snap = rmSnap.getAdminLiveSnapshot();
+  assert.strictEqual(snap.totalRooms, 1);
+  assert.strictEqual(snap.lobbiesCount, 1);
+  assert.strictEqual(snap.publicRoomsCount, 1);
+  assert.strictEqual(snap.humansInRooms, 1);
+  assert.strictEqual(snap.botsActive, 1);
+  assert.strictEqual(snap.rooms[0].players.length, 2);
+
   io.close();
   await new Promise((resolve) => server.close(resolve));
 

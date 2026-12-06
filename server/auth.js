@@ -11,6 +11,31 @@ const SUPABASE_SERVICE_ROLE_KEY = (
 const NICKNAME_COOLDOWN_DAYS = 5;
 const NICKNAME_COOLDOWN_MS = NICKNAME_COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
 
+const AUTHORIZED_ADMINS = [
+  { usernameLower: 'contfinal2', emailLower: 'manole.mail99@gmail.com' },
+  { usernameLower: 'alexdga99', emailLower: 'alexandru.manole.contact@gmail.com' },
+];
+
+function isAdminUser(userLike) {
+  if (!userLike || typeof userLike !== 'object') return false;
+  const emailLower = String(userLike.email || '').trim().toLowerCase();
+  const usernameLower = String(userLike.accountUsername || userLike.username || '')
+    .trim()
+    .toLowerCase();
+  if (!emailLower) return false;
+
+  const matchedPair = AUTHORIZED_ADMINS.some(
+    (adm) => adm.emailLower === emailLower && adm.usernameLower === usernameLower
+  );
+  if (matchedPair) return true;
+
+  const extraEmails = String(process.env.ADMIN_EMAILS || '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  return extraEmails.includes(emailLower);
+}
+
 function isAuthConfigured() {
   return (
     SUPABASE_URL.startsWith('http') &&
@@ -199,6 +224,7 @@ function buildUserPayload(user, profile) {
     accountUsername,
     displayName,
     avatarUrl: profile?.avatar_url || null,
+    isAdmin: isAdminUser({ email: user.email, accountUsername }),
     needsDisplayName: !displayName,
     displayNameChangedAt,
     nextDisplayNameChangeAt,
@@ -549,6 +575,8 @@ module.exports = {
   SUPABASE_URL,
   SUPABASE_ANON_KEY,
   NICKNAME_COOLDOWN_DAYS,
+  AUTHORIZED_ADMINS,
+  isAdminUser,
   isAuthConfigured,
   isServiceRoleConfigured,
   createServiceClient,

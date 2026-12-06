@@ -469,6 +469,9 @@
             <strong id="display-nickname" class="user-pill-name">Jucător</strong>
           </div>
           <div class="user-pill-actions">
+            <button id="btn-open-admin" type="button" class="btn btn-sm btn-admin-gold hidden">
+              🛡️ Admin
+            </button>
             <button id="btn-open-friends" type="button" class="btn btn-sm btn-secondary">
               👥 Prieteni <span id="friends-badge-count" class="notif-count-badge hidden">0</span>
             </button>
@@ -1221,6 +1224,37 @@
         <button type="button" class="btn-close" data-close-modal="modal-public-profile">✕</button>
       </div>
       <div id="public-profile-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: Panou Administrator (vizibil și accesibil exclusiv conturilor autorizate) -->
+  <div id="modal-admin-dashboard" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-xl modal-admin">
+      <div class="modal-header">
+        <h3>🛡️ Panou Administrator — <span class="gold-text">Rentz Online</span></h3>
+        <div class="admin-header-actions">
+          <span id="admin-generated-at" class="kpi-sub"></span>
+          <button id="btn-refresh-admin" type="button" class="btn btn-sm btn-outline">
+            🔄 Actualizează
+          </button>
+          <button type="button" class="btn-close" data-close-modal="modal-admin-dashboard">✕</button>
+        </div>
+      </div>
+      <div class="stats-tabs-bar">
+        <button type="button" class="stats-tab admin-tab active" data-admin-tab="overview">
+          📈 Sumar &amp; Trafic
+        </button>
+        <button type="button" class="stats-tab admin-tab" data-admin-tab="live">
+          🟢 Live Acum <span id="admin-tab-live-pill" class="mini-chip good-chip">0</span>
+        </button>
+        <button type="button" class="stats-tab admin-tab" data-admin-tab="users">
+          👥 Conturi Create <span id="admin-tab-users-pill" class="mini-chip">0</span>
+        </button>
+        <button type="button" class="stats-tab admin-tab" data-admin-tab="matches">
+          🃏 Istoric Meciuri <span id="admin-tab-matches-pill" class="mini-chip">0</span>
+        </button>
+      </div>
+      <div id="admin-dashboard-body" class="modal-body"></div>
     </div>
   </div>
 

@@ -7,6 +7,7 @@ const { Server } = require('socket.io');
 const { RoomManager } = require('./roomManager');
 const { ALLOWED_EMOTES } = require('./rulesConfig');
 const { saveCompletedMatch, getProfileStats, getPublicPlayerProfile } = require('./stats');
+const { touchUserPresenceServer, getAdminOverview } = require('./admin');
 const {
   getFriendsOverview,
   searchUsersForFriendship,
@@ -139,6 +140,9 @@ app.post('/api/auth/login', loginRateLimiter, async (req, res) => {
       identifier: req.body?.identifier,
       password: req.body?.password,
     });
+    if (result.ok && result.user?.id) {
+      touchUserPresenceServer(result.user.id);
+    }
     res.status(result.ok ? 200 : 401).json(result);
   } catch (_err) {
     res.status(500).json({ ok: false, error: 'Eroare internă la autentificare.' });
@@ -321,6 +325,20 @@ app.delete('/api/friends/:id', profileWriteLimiter, async (req, res) => {
   }
 });
 
+app.get('/api/admin/overview', statsReadLimiter, async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const result = await getAdminOverview({
+      accessToken: token,
+      getLiveServerStats,
+    });
+    res.status(result.ok ? 200 : result.status || 403).json(result);
+  } catch (_err) {
+    res.status(500).json({ ok: false, error: 'Eroare internă la încărcarea panoului de admin.' });
+  }
+});
+
 const roomManager = new RoomManager(
   (roomCode) => {
     broadcastRoomState(roomCode);
@@ -339,16 +357,33 @@ function broadcastPublicRooms() {
   io.emit('rooms:public_list', roomManager.getPublicRoomsList());
 }
 
+const serverStartedAt = Date.now();
+let peakOnlineSinceBoot = 0;
 const onlineSocketsByUser = new Map(); // userId -> Set<socketId>
+const onlineUserMeta = new Map(); // userId -> { userId, username, displayName, avatarUrl, connectedSince }
 
-function addOnlineSocket(userId, socketId) {
+function addOnlineSocket(userId, socketId, userInfo = null) {
   if (!userId || !socketId) return;
   let set = onlineSocketsByUser.get(userId);
+  const wasOffline = !set;
   if (!set) {
     set = new Set();
     onlineSocketsByUser.set(userId, set);
   }
   set.add(socketId);
+
+  const prevMeta = onlineUserMeta.get(userId);
+  onlineUserMeta.set(userId, {
+    userId,
+    username: userInfo?.accountUsername || prevMeta?.username || 'cont',
+    displayName: userInfo?.displayName || prevMeta?.displayName || 'Jucător',
+    avatarUrl: userInfo?.avatarUrl ?? prevMeta?.avatarUrl ?? null,
+    connectedSince: wasOffline ? Date.now() : prevMeta?.connectedSince || Date.now(),
+  });
+
+  if (onlineSocketsByUser.size > peakOnlineSinceBoot) {
+    peakOnlineSinceBoot = onlineSocketsByUser.size;
+  }
 }
 
 function removeOnlineSocket(userId, socketId) {
@@ -358,11 +393,51 @@ function removeOnlineSocket(userId, socketId) {
   set.delete(socketId);
   if (set.size === 0) {
     onlineSocketsByUser.delete(userId);
+    onlineUserMeta.delete(userId);
   }
 }
 
 function getOnlinePlayersCount() {
   return onlineSocketsByUser.size;
+}
+
+function getLiveServerStats() {
+  const onlinePlayers = [];
+  for (const [uid, sockets] of onlineSocketsByUser.entries()) {
+    const meta = onlineUserMeta.get(uid) || {};
+    const room = roomManager.getRoomByPlayer(uid);
+    let activity = 'online';
+    let activityLabel = 'În meniu';
+    if (room?.status === 'in_game') {
+      activity = 'in_game';
+      activityLabel = `În meci (#${room.code})`;
+    } else if (room?.status === 'lobby') {
+      activity = 'in_lobby';
+      activityLabel = `În lobby (#${room.code})`;
+    }
+    onlinePlayers.push({
+      userId: uid,
+      username: meta.username || 'cont',
+      displayName: meta.displayName || 'Jucător',
+      avatarUrl: meta.avatarUrl || null,
+      socketsCount: sockets.size,
+      connectedSince: meta.connectedSince || serverStartedAt,
+      activity,
+      activityLabel,
+      roomCode: room?.code || null,
+    });
+  }
+
+  onlinePlayers.sort((a, b) => b.connectedSince - a.connectedSince);
+
+  return {
+    onlineNow: onlineSocketsByUser.size,
+    peakOnlineSinceBoot,
+    serverStartedAt,
+    uptimeSeconds: Math.floor((Date.now() - serverStartedAt) / 1000),
+    onlinePlayers,
+    roomSnapshot: roomManager.getAdminLiveSnapshot(),
+  };
 }
 
 function emitToUser(userId, eventName, payload) {
@@ -472,6 +547,8 @@ io.on('connection', (socket) => {
     verifiedAvatarUrl = verified.user.avatarUrl || null;
     latestAccessToken = data.accessToken;
 
+    touchUserPresenceServer(playerId);
+
     // Dacă utilizatorul este la primul login și nu și-a ales încă numele din joc
     if (verified.user.needsDisplayName || !verifiedDisplayName) {
       if (typeof ack === 'function') {
@@ -485,7 +562,7 @@ io.on('connection', (socket) => {
       return;
     }
 
-    addOnlineSocket(playerId, socket.id);
+    addOnlineSocket(playerId, socket.id, verified.user);
     broadcastOnlineCount();
 
     const recon = roomManager.reconnectSession(

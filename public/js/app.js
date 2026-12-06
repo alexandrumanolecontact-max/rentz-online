@@ -211,6 +211,14 @@ const friendsModalBody = document.getElementById('friends-modal-body');
 const modalPublicProfile = document.getElementById('modal-public-profile');
 const publicProfileTitle = document.getElementById('public-profile-title');
 const publicProfileBody = document.getElementById('public-profile-body');
+const btnOpenAdmin = document.getElementById('btn-open-admin');
+const modalAdminDashboard = document.getElementById('modal-admin-dashboard');
+const btnRefreshAdmin = document.getElementById('btn-refresh-admin');
+const adminGeneratedAt = document.getElementById('admin-generated-at');
+const adminTabLivePill = document.getElementById('admin-tab-live-pill');
+const adminTabUsersPill = document.getElementById('admin-tab-users-pill');
+const adminTabMatchesPill = document.getElementById('admin-tab-matches-pill');
+const adminDashboardBody = document.getElementById('admin-dashboard-body');
 const gameInvitePopup = document.getElementById('game-invite-popup');
 const invitePopupAvatar = document.getElementById('invite-popup-avatar');
 const invitePopupTitle = document.getElementById('invite-popup-title');
@@ -290,6 +298,7 @@ function syncMenuHeader() {
   if (headerUserAvatar) {
     headerUserAvatar.innerHTML = renderAvatarHtml(name, state.user?.avatarUrl, 'sm');
   }
+  btnOpenAdmin?.classList.toggle('hidden', !state.user?.isAdmin);
 }
 
 /* ==================== INIȚIALIZARE SUPABASE & SESIUNE ==================== */
@@ -332,6 +341,8 @@ async function initAuth() {
         state.user = null;
         state.accessToken = '';
         state.room = null;
+        btnOpenAdmin?.classList.add('hidden');
+        modalAdminDashboard?.classList.add('hidden');
         showScreen('auth');
         switchAuthView('login');
       }
@@ -413,6 +424,9 @@ function emitSessionInit() {
       handleRoomState(res.room);
     } else if (!state.room) {
       showScreen('menu');
+      if (state.user?.isAdmin && window.location.hash === '#admin') {
+        openAdminDashboardModal();
+      }
     }
   });
 }
@@ -3716,5 +3730,543 @@ btnAcceptGameInvite?.addEventListener('click', () => {
 btnDeclineGameInvite?.addEventListener('click', () => {
   hideGameInvitePopup();
 });
+
+/* ==================== PANOU ADMINISTRATOR ==================== */
+
+const adminState = {
+  activeTab: 'overview',
+  data: null,
+  loading: false,
+  userSearch: '',
+  userSort: 'recent_seen', // 'recent_seen' | 'newest' | 'most_matches'
+};
+
+function formatUptimeRo(seconds) {
+  const s = Math.max(0, Math.floor(Number(seconds) || 0));
+  const days = Math.floor(s / 86400);
+  const hours = Math.floor((s % 86400) / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  if (days > 0) return `${days}z ${hours}h ${mins}m`;
+  if (hours > 0) return `${hours}h ${mins}m`;
+  return `${Math.max(1, mins)} min`;
+}
+
+function formatDateTimeRo(isoStr) {
+  if (!isoStr) return 'Niciodată';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('ro-RO', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function formatRelativeAgoRo(isoStr) {
+  if (!isoStr) return '—';
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(isoStr).getTime()) / 1000));
+  if (diffSec < 90) return 'acum câteva secunde';
+  if (diffSec < 3600) return `acum ${Math.floor(diffSec / 60)} min`;
+  if (diffSec < 86400) return `acum ${Math.floor(diffSec / 3600)}h`;
+  const days = Math.floor(diffSec / 86400);
+  return days === 1 ? 'acum o zi' : `acum ${days} zile`;
+}
+
+async function fetchAdminOverview({ showErrors = true } = {}) {
+  if (!state.accessToken || !state.user?.isAdmin) return;
+  adminState.loading = true;
+  if (!adminState.data && adminDashboardBody) {
+    adminDashboardBody.innerHTML = `<p class="settings-hint">Se încarcă datele de administrare...</p>`;
+  }
+  if (btnRefreshAdmin) btnRefreshAdmin.disabled = true;
+
+  try {
+    const resp = await fetch('/api/admin/overview', {
+      headers: { Authorization: `Bearer ${state.accessToken}` },
+    });
+    const data = await resp.json();
+    if (!data.ok) {
+      if (showErrors) showToast(data.error || 'Acces refuzat.', true);
+      if (resp.status === 403 || resp.status === 401) {
+        modalAdminDashboard?.classList.add('hidden');
+      }
+      return;
+    }
+
+    adminState.data = data;
+    if (adminGeneratedAt) {
+      adminGeneratedAt.textContent = `Actualizat: ${new Date(
+        data.generatedAt || Date.now()
+      ).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+    }
+    if (adminTabLivePill) {
+      adminTabLivePill.textContent = String(data.live?.onlineNow ?? 0);
+    }
+    if (adminTabUsersPill) {
+      adminTabUsersPill.textContent = String(data.kpis?.totalAccounts ?? 0);
+    }
+    if (adminTabMatchesPill) {
+      adminTabMatchesPill.textContent = String(data.kpis?.totalMatches ?? 0);
+    }
+    renderAdminDashboardBody();
+  } catch {
+    if (showErrors) {
+      showToast('Eroare de conexiune la încărcarea panoului de administrator.', true);
+    }
+  } finally {
+    adminState.loading = false;
+    if (btnRefreshAdmin) btnRefreshAdmin.disabled = false;
+  }
+}
+
+function openAdminDashboardModal() {
+  if (!state.user?.isAdmin) return;
+  modalAdminDashboard?.classList.remove('hidden');
+  fetchAdminOverview({ showErrors: true });
+}
+
+btnOpenAdmin?.addEventListener('click', openAdminDashboardModal);
+btnRefreshAdmin?.addEventListener('click', () => fetchAdminOverview({ showErrors: true }));
+
+document.querySelectorAll('.admin-tab').forEach((tabBtn) => {
+  tabBtn.addEventListener('click', () => {
+    adminState.activeTab = tabBtn.dataset.adminTab || 'overview';
+    document.querySelectorAll('.admin-tab').forEach((b) => {
+      b.classList.toggle('active', b === tabBtn);
+    });
+    renderAdminDashboardBody();
+  });
+});
+
+function renderAdminDailyChartHtml(dailySeries) {
+  if (!Array.isArray(dailySeries) || dailySeries.length === 0) {
+    return `<p class="settings-hint">Seria zilnică nu este disponibilă încă.</p>`;
+  }
+
+  let maxVal = 1;
+  for (const d of dailySeries) {
+    maxVal = Math.max(maxVal, d.activeUsers || 0, d.newAccounts || 0, d.matchesPlayed || 0);
+  }
+
+  const lastIdx = dailySeries.length - 1;
+  const colsHtml = dailySeries
+    .map((d, idx) => {
+      const parts = String(d.date || '').split('-');
+      const shortDate = parts.length === 3 ? `${parts[2]}.${parts[1]}` : d.date;
+      const hAct = Math.max(3, Math.round(((d.activeUsers || 0) / maxVal) * 86));
+      const hReg = Math.max(3, Math.round(((d.newAccounts || 0) / maxVal) * 86));
+      const hMat = Math.max(3, Math.round(((d.matchesPlayed || 0) / maxVal) * 86));
+      const isToday = idx === lastIdx;
+      const tip = `${shortDate}: ${d.activeUsers} intrați online · ${d.newAccounts} conturi noi · ${d.matchesPlayed} meciuri`;
+      return `
+        <div class="admin-day-col${isToday ? ' is-today' : ''}" title="${escapeHtml(tip)}">
+          <div class="admin-day-nums">${d.activeUsers}/${d.newAccounts}/${d.matchesPlayed}</div>
+          <div class="admin-day-bars">
+            <div class="admin-bar active" style="height:${hAct}px"></div>
+            <div class="admin-bar reg" style="height:${hReg}px"></div>
+            <div class="admin-bar matches" style="height:${hMat}px"></div>
+          </div>
+          <div class="admin-day-label">${escapeHtml(isToday ? 'Azi' : shortDate)}</div>
+        </div>
+      `;
+    })
+    .join('');
+
+  return `
+    <div class="admin-chart-legend">
+      <span><i class="legend-dot active"></i>Intrați online (unici/zi)</span>
+      <span><i class="legend-dot reg"></i>Conturi noi create</span>
+      <span><i class="legend-dot matches"></i>Meciuri finalizate</span>
+      <span class="kpi-sub">(cifrele de sus: Online / Conturi / Meciuri)</span>
+    </div>
+    <div class="admin-daily-chart-wrap">
+      <div class="admin-daily-grid">${colsHtml}</div>
+    </div>
+  `;
+}
+
+function renderAdminOverviewTab(data) {
+  const k = data.kpis || {};
+  const live = data.live || {};
+  const rs = live.roomSnapshot || {};
+  const totalAcc = k.totalAccounts || 0;
+  const activationPct =
+    totalAcc > 0 ? Math.round(((k.playersWithMatches || 0) / totalAcc) * 100) : 0;
+
+  const totalMatches = k.totalMatches || 0;
+  const sizeRowsHtml = [3, 4, 5, 6]
+    .map((sz) => {
+      const cnt = Number(data.matchesBySize?.[String(sz)] || 0);
+      const pct = totalMatches > 0 ? Math.round((cnt / totalMatches) * 100) : 0;
+      return `
+        <div class="admin-size-row">
+          <span><strong>${sz} jucători</strong></span>
+          <div class="admin-size-track">
+            <div class="admin-size-fill" style="width:${pct}%"></div>
+          </div>
+          <span class="kpi-sub" style="text-align:right">${cnt} (${pct}%)</span>
+        </div>
+      `;
+    })
+    .join('');
+
+  return `
+    <div class="admin-live-strip">
+      <div class="admin-live-pill-box">
+        <span class="kpi-label">🟢 Conectați chiar acum</span>
+        <strong>${live.onlineNow || 0} jucători online</strong>
+        <span class="kpi-sub">Vârf simultan (de la pornire): ${live.peakOnlineSinceBoot || 0}</span>
+      </div>
+      <div class="admin-live-pill-box">
+        <span class="kpi-label">🃏 Activitate mese în timp real</span>
+        <strong>${rs.inGameCount || 0} în meci · ${rs.lobbiesCount || 0} în lobby</strong>
+        <span class="kpi-sub">${rs.humansInRooms || 0} oameni și ${rs.botsActive || 0} boți la mese</span>
+      </div>
+      <div class="admin-live-pill-box">
+        <span class="kpi-label">⏱ Stare server &amp; Uptime</span>
+        <strong>Activ (${formatUptimeRo(live.uptimeSeconds)})</strong>
+        <span class="kpi-sub">${rs.publicRoomsCount || 0} camere publice · ${rs.privateRoomsCount || 0} private</span>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <span class="kpi-label">Conturi Create (Total)</span>
+        <span class="kpi-value gold">${totalAcc}</span>
+        <span class="kpi-sub">+${k.newAccountsToday || 0} azi · +${k.newAccounts7d || 0} în ultimele 7 zile (${k.completedProfiles || 0} cu nickname)</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Intrați Online (Unici)</span>
+        <span class="kpi-value pos">${k.activeToday || 0} azi</span>
+        <span class="kpi-sub">7 zile (WAU): ${k.active7d || 0} · 30 zile (MAU): ${k.active30d || 0}</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Meciuri Jucate (Salvate)</span>
+        <span class="kpi-value gold">${totalMatches}</span>
+        <span class="kpi-sub">+${k.matchesToday || 0} azi · +${k.matches7d || 0} în 7 zile · ${k.totalRoundsPlayed || 0} runde</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Activare Jucători</span>
+        <span class="kpi-value">${activationPct}%</span>
+        <span class="kpi-sub">${k.playersWithMatches || 0} din ${totalAcc} conturi au jucat minim 1 meci</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Comunitate &amp; Prietenii</span>
+        <span class="kpi-value pos">👥 ${k.acceptedFriendships || 0}</span>
+        <span class="kpi-sub">${k.pendingFriendships || 0} cereri de prietenie în așteptare</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Dinamică Partide</span>
+        <span class="kpi-value">🤖 ${k.matchesWithBots || 0} / 🔥 ${k.totalBlindRounds || 0}</span>
+        <span class="kpi-sub">Meciuri cu boți / Runde Pe Nevăzute (🎯 ${k.zeroExactWins || 0} cu 0 exact)</span>
+      </div>
+    </div>
+
+    <div class="evolution-card" style="margin-top:14px">
+      <h4 class="settings-section-title">📊 Trafic &amp; Activitate pe Ultimele 14 Zile (Fus orar România)</h4>
+      ${renderAdminDailyChartHtml(data.dailySeries)}
+    </div>
+
+    <div class="settings-section" style="margin-top:14px">
+      <h4 class="settings-section-title">🪑 Distribuția Meciurilor după Numărul de Jucători</h4>
+      <div class="admin-size-bars">${sizeRowsHtml}</div>
+    </div>
+  `;
+}
+
+function renderAdminLiveTab(data) {
+  const live = data.live || {};
+  const onlinePlayers = live.onlinePlayers || [];
+  const rooms = live.roomSnapshot?.rooms || [];
+
+  const playersHtml =
+    onlinePlayers.length > 0
+      ? onlinePlayers
+          .map(
+            (op) => `
+          <div class="admin-user-card is-online">
+            <div class="friend-row-left">
+              ${renderAvatarHtml(op.displayName, op.avatarUrl, 'sm')}
+              <div class="friend-name-col">
+                <div class="friend-name-line">
+                  <button type="button" class="btn-profile-link js-admin-open-profile" data-uid="${escapeHtml(
+                    op.userId
+                  )}">${escapeHtml(op.displayName)}</button>
+                  <span class="kpi-sub">@${escapeHtml(op.username)}</span>
+                </div>
+                <div class="admin-user-meta-line">
+                  ${renderPresenceBadgeHtml(true, op.activity, op.activityLabel)}
+                  <span>· Conectat ${escapeHtml(formatRelativeAgoRo(op.connectedSince))}</span>
+                  ${op.socketsCount > 1 ? `<span>· ${op.socketsCount} taburi</span>` : ''}
+                </div>
+              </div>
+            </div>
+          </div>
+        `
+          )
+          .join('')
+      : `<p class="settings-hint">Niciun alt jucător conectat în acest moment.</p>`;
+
+  const roomsHtml =
+    rooms.length > 0
+      ? rooms
+          .map((rm) => {
+            const visChip = rm.isPublic
+              ? '<span class="mini-chip good-chip">🌐 Publică</span>'
+              : '<span class="mini-chip">🔒 Privată</span>';
+            const stateChip =
+              rm.status === 'in_game'
+                ? `<span class="mini-chip turn-chip">🃏 În meci · Runda ${rm.roundNumber || '?'}/${
+                    rm.totalRounds || '?'
+                  }${rm.subgameName ? ` · ${escapeHtml(rm.subgameName)}` : ''}${
+                    rm.isBlindRound ? ' 🔥×2' : ''
+                  }</span>`
+                : `<span class="mini-chip">⏳ În lobby (${rm.players.length}/${rm.maxPlayers})</span>`;
+
+            const pList = rm.players
+              .map((p) => {
+                const tags = [
+                  p.isHost ? '👑' : '',
+                  p.isBot ? '🤖' : '',
+                  p.isAfk ? '💤 AFK' : '',
+                  !p.isBot && !p.connected ? '⚠️ Offline' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ');
+                const scoreTxt = rm.status === 'in_game' ? ` (${formatSigned(p.score)}p)` : '';
+                return `<span class="match-player-pill">${tags ? `${tags} ` : ''}${escapeHtml(
+                  p.nickname
+                )}${scoreTxt}</span>`;
+              })
+              .join('');
+
+            return `
+              <div class="admin-room-card${rm.status === 'in_game' ? ' in-game' : ''}">
+                <div class="match-history-top">
+                  <div>
+                    <strong class="gold-text">#${escapeHtml(rm.code)}</strong> — <strong>${escapeHtml(
+              rm.roomName
+            )}</strong>
+                  </div>
+                  <div style="display:flex; gap:6px; flex-wrap:wrap">
+                    ${visChip}
+                    ${stateChip}
+                  </div>
+                </div>
+                <div class="match-players-pills">${pList}</div>
+              </div>
+            `;
+          })
+          .join('')
+      : `<p class="settings-hint">Nu există nicio cameră activă (lobby sau meci) în acest moment pe server.</p>`;
+
+  return `
+    <div class="settings-section">
+      <h4 class="settings-section-title">🟢 Jucători Online Acum (${onlinePlayers.length})</h4>
+      <div class="friends-list-stack">${playersHtml}</div>
+    </div>
+
+    <div class="settings-section" style="margin-top:14px">
+      <h4 class="settings-section-title">🃏 Camere &amp; Meciuri Deschise pe Server (${rooms.length})</h4>
+      <div class="friends-list-stack">${roomsHtml}</div>
+    </div>
+  `;
+}
+
+function renderAdminUsersTab(data) {
+  const q = adminState.userSearch.trim().toLowerCase();
+  let list = (data.users || []).slice();
+
+  if (q) {
+    list = list.filter(
+      (u) =>
+        String(u.username || '')
+          .toLowerCase()
+          .includes(q) ||
+        String(u.displayName || '')
+          .toLowerCase()
+          .includes(q) ||
+        String(u.email || '')
+          .toLowerCase()
+          .includes(q)
+    );
+  }
+
+  if (adminState.userSort === 'newest') {
+    list.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  } else if (adminState.userSort === 'most_matches') {
+    list.sort((a, b) => (b.matchesPlayed || 0) - (a.matchesPlayed || 0));
+  } else {
+    list.sort((a, b) => {
+      if (Boolean(a.online) !== Boolean(b.online)) return a.online ? -1 : 1;
+      return new Date(b.lastSeenAt || 0) - new Date(a.lastSeenAt || 0);
+    });
+  }
+
+  const rowsHtml =
+    list.length > 0
+      ? list
+          .map((u) => {
+            const shownName = u.displayName || u.username || 'Cont nou';
+            const nameNode = u.displayName
+              ? `<button type="button" class="btn-profile-link js-admin-open-profile" data-uid="${escapeHtml(
+                  u.id
+                )}">${escapeHtml(u.displayName)}</button>`
+              : `<span>${escapeHtml(u.username)}</span> <span class="mini-chip danger-chip">Fără nickname încă</span>`;
+            const adminChip = u.isAdmin
+              ? '<span class="mini-chip turn-chip">🛡️ Admin</span>'
+              : '';
+            const statusNode = u.online
+              ? renderPresenceBadgeHtml(true, u.activity, u.activityLabel)
+              : `<span class="kpi-sub">Ultima intrare: <strong>${escapeHtml(
+                  formatDateTimeRo(u.lastSeenAt)
+                )}</strong> (${escapeHtml(formatRelativeAgoRo(u.lastSeenAt))})</span>`;
+
+            return `
+              <div class="admin-user-card${u.online ? ' is-online' : ''}">
+                <div class="friend-row-left">
+                  ${renderAvatarHtml(shownName, u.avatarUrl, 'sm')}
+                  <div class="friend-name-col">
+                    <div class="friend-name-line">
+                      ${nameNode}
+                      ${adminChip}
+                      <span class="kpi-sub">@${escapeHtml(u.username)}</span>
+                    </div>
+                    <div class="admin-user-meta-line">
+                      <span>✉️ ${escapeHtml(u.email || '—')}</span>
+                      <span>· Creat: ${escapeHtml(formatDateTimeRo(u.createdAt))}</span>
+                    </div>
+                    <div class="admin-user-meta-line">${statusNode}</div>
+                  </div>
+                </div>
+                <div class="admin-user-stats-right">
+                  <span class="mini-chip">📅 ${u.activeDays || 1} zile online</span>
+                  <span class="mini-chip">🃏 ${u.matchesPlayed || 0} meciuri</span>
+                  <span class="mini-chip good-chip">🏆 ${u.wins || 0} victorii</span>
+                </div>
+              </div>
+            `;
+          })
+          .join('')
+      : `<p class="settings-hint">Niciun cont nu corespunde filtrului căutat.</p>`;
+
+  return `
+    <div class="admin-toolbar">
+      <input
+        type="search"
+        id="input-admin-user-search"
+        class="text-input"
+        placeholder="Caută după nickname, @username sau adresă de email..."
+        value="${escapeHtml(adminState.userSearch)}"
+      />
+      <div class="admin-sort-pills">
+        <button type="button" class="pref-pill js-admin-sort${
+          adminState.userSort === 'recent_seen' ? ' active' : ''
+        }" data-sort="recent_seen">Ultima intrare</button>
+        <button type="button" class="pref-pill js-admin-sort${
+          adminState.userSort === 'newest' ? ' active' : ''
+        }" data-sort="newest">Cele mai noi</button>
+        <button type="button" class="pref-pill js-admin-sort${
+          adminState.userSort === 'most_matches' ? ' active' : ''
+        }" data-sort="most_matches">Meciuri jucate</button>
+      </div>
+    </div>
+    <div class="friends-list-stack" id="admin-users-list-container">${rowsHtml}</div>
+  `;
+}
+
+function renderAdminMatchesTab(data) {
+  const list = data.recentMatches || [];
+  if (list.length === 0) {
+    return `<p class="settings-hint">Nu există meciuri finalizate înregistrate încă.</p>`;
+  }
+
+  const medals = ['🥇', '🥈', '🥉'];
+  const cardsHtml = list
+    .map((m) => {
+      const zeroBadge = m.wonByZero
+        ? ' <span class="mini-chip turn-chip">🎯 0 Exact</span>'
+        : '';
+      const pills = (m.players || [])
+        .map((pl) => {
+          const med = medals[pl.place - 1] || `${pl.place}.`;
+          const botTag = pl.wasBot ? '🤖 ' : '';
+          const nameHtml =
+            pl.userId && !pl.wasBot
+              ? `<button type="button" class="btn-profile-link js-admin-open-profile" data-uid="${escapeHtml(
+                  pl.userId
+                )}">${escapeHtml(pl.displayName)}</button>`
+              : escapeHtml(pl.displayName);
+          return `<span class="match-player-pill${pl.isWinner ? ' me' : ''}">${med} ${botTag}${nameHtml}: <strong>${formatSigned(
+            pl.finalScore
+          )}p</strong></span>`;
+        })
+        .join('');
+
+      return `
+        <div class="match-history-card won">
+          <div class="match-history-top">
+            <div>
+              <strong>🏆 Câștigător: ${escapeHtml(m.winnerName)}</strong>${zeroBadge}
+              <span class="match-history-meta"> · #${escapeHtml(m.roomCode)} · ${
+        m.numPlayers
+      } jucători · ${m.totalRounds} runde</span>
+            </div>
+            <span class="match-history-meta">${escapeHtml(formatDateTimeRo(m.createdAt))}</span>
+          </div>
+          <div class="match-players-pills">${pills}</div>
+        </div>
+      `;
+    })
+    .join('');
+
+  return `<div class="match-history-list">${cardsHtml}</div>`;
+}
+
+function attachAdminBodyListeners() {
+  adminDashboardBody?.querySelectorAll('.js-admin-open-profile').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const uid = btn.dataset.uid;
+      if (uid) openPublicPlayerProfileModal(uid);
+    });
+  });
+
+  const searchInput = document.getElementById('input-admin-user-search');
+  if (searchInput) {
+    searchInput.addEventListener('input', (e) => {
+      const pos = e.target.selectionStart;
+      adminState.userSearch = e.target.value;
+      renderAdminDashboardBody();
+      const nextInput = document.getElementById('input-admin-user-search');
+      if (nextInput) {
+        nextInput.focus();
+        if (typeof pos === 'number') nextInput.setSelectionRange(pos, pos);
+      }
+    });
+  }
+
+  adminDashboardBody?.querySelectorAll('.js-admin-sort').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      adminState.userSort = btn.dataset.sort || 'recent_seen';
+      renderAdminDashboardBody();
+    });
+  });
+}
+
+function renderAdminDashboardBody() {
+  if (!adminDashboardBody || !adminState.data) return;
+  if (adminState.activeTab === 'live') {
+    adminDashboardBody.innerHTML = renderAdminLiveTab(adminState.data);
+  } else if (adminState.activeTab === 'users') {
+    adminDashboardBody.innerHTML = renderAdminUsersTab(adminState.data);
+  } else if (adminState.activeTab === 'matches') {
+    adminDashboardBody.innerHTML = renderAdminMatchesTab(adminState.data);
+  } else {
+    adminDashboardBody.innerHTML = renderAdminOverviewTab(adminState.data);
+  }
+  attachAdminBodyListeners();
+}
 
 initAuth();
