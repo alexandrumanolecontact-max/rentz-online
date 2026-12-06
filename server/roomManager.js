@@ -4,6 +4,7 @@ const {
   MAX_PLAYERS,
   TIMERS,
   ALLOWED_TURN_SECONDS,
+  ALLOWED_GAME_PRESETS,
   SUBGAMES,
 } = require('./rulesConfig');
 const { RentzGame } = require('./gameEngine');
@@ -71,8 +72,8 @@ class RoomManager {
 
     const rawTurn = Number(opts.turnSeconds);
     const turnSeconds = ALLOWED_TURN_SECONDS.includes(rawTurn) ? rawTurn : 30;
-    const allowBlind = opts.allowBlind !== false;
-    const gamePreset = opts.gamePreset === 'short' ? 'short' : 'full';
+    const gamePreset = ALLOWED_GAME_PRESETS.includes(opts.gamePreset) ? opts.gamePreset : 'full';
+    const allowBlind = gamePreset === 'totals_blind' ? true : opts.allowBlind !== false;
     const roomName = this.sanitizeRoomName(opts.roomName, hostNickname);
 
     return {
@@ -410,11 +411,19 @@ class RoomManager {
       }
     }
     if (updates.gamePreset !== undefined) {
-      const nextPreset = updates.gamePreset === 'short' ? 'short' : 'full';
+      const nextPreset = ALLOWED_GAME_PRESETS.includes(updates.gamePreset)
+        ? updates.gamePreset
+        : 'full';
       if (room.settings.gamePreset !== nextPreset) {
         room.settings.gamePreset = nextPreset;
+        if (nextPreset === 'totals_blind') {
+          room.settings.allowBlind = true;
+        }
         rulesChanged = true;
       }
+    }
+    if (room.settings.gamePreset === 'totals_blind') {
+      room.settings.allowBlind = true;
     }
 
     if (rulesChanged) {

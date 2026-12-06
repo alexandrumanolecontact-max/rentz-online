@@ -1012,6 +1012,67 @@ async function runTests() {
   assert.strictEqual(verApiJson.ok, true);
   assert.strictEqual(verApiJson.version, getCurrentVersionInfo().version);
 
+  console.log('18. Verificare mod Doar Totale x2 (totals_blind): 1x Totale Plus + 1x Totale Minus / jucator, AMBELE pe 2x Nevazute...');
+  const rmTb = new RoomManager();
+  rmTb.createRoom('tb1', 'Ana', 's_tb1', '', null, {
+    isPublic: false,
+    gamePreset: 'totals_blind',
+    allowBlind: false, // Chiar daca clientul trimite false, totals_blind forteaza allowBlind=true si x2 pe ambele runde!
+  });
+  const tbRoom = rmTb.getRoomByPlayer('tb1');
+  assert.strictEqual(tbRoom.settings.gamePreset, 'totals_blind');
+  assert.strictEqual(tbRoom.settings.allowBlind, true);
+
+  const tbGame4 = new RentzGame(players, () => {}, () => {}, { gamePreset: 'totals_blind' });
+  assert.strictEqual(tbGame4.totalRounds, 8, 'In 4 jucatori, modul totals_blind trebuie sa aiba exact 4 * 2 = 8 runde!');
+  tbGame4.destroy();
+
+  const tbGame = new RentzGame(players.slice(0, 3), () => {}, () => {}, {
+    gamePreset: 'totals_blind',
+  });
+  assert.strictEqual(tbGame.totalRounds, 6, 'In 3 jucatori, modul totals_blind trebuie sa aiba exact 3 * 2 = 6 runde!');
+  assert.deepStrictEqual(
+    tbGame.availableSubgames['p1'].slice().sort(),
+    ['totals_minus', 'totals_plus'],
+    'Fiecare jucator trebuie sa aiba exact 1x Totale Plus si 1x Totale Minus!'
+  );
+  // Runda 1: sare direct in choosing_subgame pe 2x cu cartile ascunse!
+  assert.strictEqual(tbGame.phase, 'choosing_subgame');
+  assert.strictEqual(tbGame.isBlind, true);
+  assert.strictEqual(tbGame.scoreMultiplier, 2);
+  assert.strictEqual(tbGame.cardsRevealed, false, 'La alegerea primului joc in totals_blind cartile trebuie sa fie ascunse!');
+
+  tbGame.chooseSubgame('p1', 'totals_plus');
+  assert.strictEqual(tbGame.phase, 'playing_tricks');
+  assert.strictEqual(tbGame.cardsRevealed, true);
+  assert.strictEqual(tbGame.scoreMultiplier, 2);
+  tbGame.finishRound({ p1: 100, p2: 50, p3: 0 }, 'Test R1', { alreadyAppliedToScores: true });
+
+  // Runda 2 (p2 alege primul sau joc)
+  tbGame.startNextRound();
+  assert.strictEqual(tbGame.chooserId, 'p2');
+  assert.strictEqual(tbGame.isBlind, true);
+  assert.strictEqual(tbGame.scoreMultiplier, 2);
+  tbGame.chooseSubgame('p2', 'totals_minus');
+  tbGame.finishRound({ p1: 0, p2: -100, p3: 0 }, 'Test R2', { alreadyAppliedToScores: true });
+
+  // Runda 3 (p3 alege primul sau joc)
+  tbGame.startNextRound();
+  assert.strictEqual(tbGame.chooserId, 'p3');
+  assert.strictEqual(tbGame.isBlind, true);
+  assert.strictEqual(tbGame.scoreMultiplier, 2);
+  tbGame.chooseSubgame('p3', 'totals_plus');
+  tbGame.finishRound({ p1: 0, p2: 0, p3: 200 }, 'Test R3', { alreadyAppliedToScores: true });
+
+  // Runda 4 (al 2-lea si ultimul joc al lui p1 -> TREBUIE sa porneasca automat tot pe 2x Nevazute, NU pe x1!)
+  tbGame.startNextRound();
+  assert.strictEqual(tbGame.chooserId, 'p1');
+  assert.strictEqual(tbGame.phase, 'playing_tricks');
+  assert.strictEqual(tbGame.currentSubgame.id, 'totals_minus');
+  assert.strictEqual(tbGame.isBlind, true, 'Al doilea joc (ultimul ramas) in totals_blind TREBUIE sa fie tot Pe Nevazute (isBlind=true)!');
+  assert.strictEqual(tbGame.scoreMultiplier, 2, 'Al doilea joc (ultimul ramas) in totals_blind TREBUIE sa aiba multiplicator 2x!');
+  tbGame.destroy();
+
   io.close();
   await new Promise((resolve) => server.close(resolve));
 

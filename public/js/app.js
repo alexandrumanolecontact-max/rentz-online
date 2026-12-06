@@ -982,6 +982,16 @@ function buildRoomRulesChipsHtml(settings = {}, minPlayers = 3, maxPlayers = 6) 
       : `👥 ${minPlayers}–${maxPlayers} jucători`;
   const turnSec = settings.turnSeconds || 30;
   const turnIcon = turnSec <= 15 ? '⚡' : turnSec <= 20 ? '🏃' : turnSec >= 45 ? '☕' : '⏱️';
+
+  if (settings.gamePreset === 'totals_blind') {
+    return `
+      <span class="room-rule-chip accent">${escapeHtml(playersLabel)}</span>
+      <span class="room-rule-chip">${turnIcon} ${turnSec}s / mutare</span>
+      <span class="room-rule-chip accent">🔥 Doar Totale ± (2 jocuri / jucător)</span>
+      <span class="room-rule-chip">🔥 Ambele pe 2× (Nevăzute)</span>
+    `;
+  }
+
   const blindLabel =
     settings.allowBlind !== false ? '🔥 Nevăzute ×2 Permis' : '👁️ Doar Pe Văzute (×1)';
   const presetLabel =
@@ -1085,6 +1095,10 @@ function syncPublicDraftModalUI() {
   if (cfgRequireFullWrap) {
     cfgRequireFullWrap.classList.toggle('hidden', d.maxPlayers <= 3);
   }
+  const allowBlindWrap = document.getElementById('cfg-allow-blind-wrap');
+  if (allowBlindWrap) {
+    allowBlindWrap.classList.toggle('hidden', d.gamePreset === 'totals_blind');
+  }
 }
 
 function initPublicConfiguratorPills() {
@@ -1121,7 +1135,12 @@ function initPublicConfiguratorPills() {
 
   document.querySelectorAll('#cfg-game-preset .cfg-pill-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      state.publicDraft.gamePreset = btn.getAttribute('data-val') === 'short' ? 'short' : 'full';
+      const val = btn.getAttribute('data-val');
+      state.publicDraft.gamePreset =
+        val === 'totals_blind' ? 'totals_blind' : val === 'short' ? 'short' : 'full';
+      if (state.publicDraft.gamePreset === 'totals_blind') {
+        state.publicDraft.allowBlind = true;
+      }
       syncPublicDraftModalUI();
     });
   });
@@ -1164,7 +1183,8 @@ formCreatePublicRoom?.addEventListener('submit', (e) => {
     maxPlayers: state.publicDraft.maxPlayers,
     requireFullRoom: state.publicDraft.maxPlayers > 3 ? state.publicDraft.requireFullRoom : false,
     turnSeconds: state.publicDraft.turnSeconds,
-    allowBlind: state.publicDraft.allowBlind,
+    allowBlind:
+      state.publicDraft.gamePreset === 'totals_blind' ? true : state.publicDraft.allowBlind,
     gamePreset: state.publicDraft.gamePreset,
   };
   socket.emit('room:create', { options }, (res) => {
@@ -1709,7 +1729,7 @@ function renderTableCenter(g, me) {
         : `Privește-ți cărțile de jos și alege sub-jocul rundei (×1):${centerTimerHtml}`;
       box.innerHTML = `<div class="picker-title">${pickerHeading}</div>`;
       const grid = document.createElement('div');
-      grid.className = 'subgame-grid';
+      grid.className = `subgame-grid${g.subgamesCatalog.length === 2 ? ' cols-2' : ''}`;
 
       for (const sub of g.subgamesCatalog) {
         const available = me.availableSubgames.includes(sub.id);

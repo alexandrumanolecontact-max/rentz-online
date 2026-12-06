@@ -230,6 +230,12 @@ const SEEDED_COMMITS = [
     date: '2026-12-07T00:03:09+02:00',
     subject: 'Add corner game version badge (V1.0 + 0.1/commit) and Admin version history tab',
   },
+  {
+    hash: 'feb98adfd12ac28afca9c4581e7a9f87e04622b6',
+    shortHash: 'feb98ad',
+    date: '2026-12-07T00:11:56+02:00',
+    subject: 'Enable full room settings configurator for Private Rooms',
+  },
 ];
 
 function formatVersionFromIndex(zeroBasedIndex) {

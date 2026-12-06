@@ -8,7 +8,9 @@ const {
   SUBGAMES,
   TIMERS,
   ALLOWED_TURN_SECONDS,
+  ALLOWED_GAME_PRESETS,
   SHORT_PRESET_SUBGAME_IDS,
+  TOTALS_BLIND_PRESET_SUBGAME_IDS,
 } = require('./rulesConfig');
 const { createDeck, shuffleDeck, sortHand } = require('./deck');
 const {
@@ -42,10 +44,15 @@ class RentzGame {
       ALLOWED_TURN_SECONDS.includes(rawTurnSec) && rawTurnSec !== 30
         ? rawTurnSec * 1000
         : null;
-    this.allowBlind = options?.allowBlind !== false;
-    this.gamePreset = options?.gamePreset === 'short' ? 'short' : 'full';
+    this.gamePreset = ALLOWED_GAME_PRESETS.includes(options?.gamePreset)
+      ? options.gamePreset
+      : 'full';
+    this.forceAllBlind = this.gamePreset === 'totals_blind';
+    this.allowBlind = this.forceAllBlind ? true : options?.allowBlind !== false;
     this.subgamesList =
-      this.gamePreset === 'short'
+      this.gamePreset === 'totals_blind'
+        ? SUBGAMES.filter((s) => TOTALS_BLIND_PRESET_SUBGAME_IDS.includes(s.id))
+        : this.gamePreset === 'short'
         ? SUBGAMES.filter((s) => SHORT_PRESET_SUBGAME_IDS.includes(s.id))
         : SUBGAMES;
 
@@ -362,8 +369,8 @@ class RentzGame {
     const avail = this.availableSubgames[chooserId] || [];
     if (avail.length === 0) return;
 
-    // Dacă mai era un singur joc disponibil sau masa e Doar Pe Văzute, rămâne ×1; altfel se forțează PE NEVĂZUTE (×2)
-    const canDouble = this.allowBlind && avail.length > 1;
+    // Dacă mai era un singur joc disponibil sau masa e Doar Pe Văzute, rămâne ×1 (cu excepția modului totals_blind unde ambele jocuri sunt ×2)
+    const canDouble = this.forceAllBlind || (this.allowBlind && avail.length > 1);
     this.isBlind = canDouble;
     this.scoreMultiplier = canDouble ? 2 : 1;
     this.phase = 'choosing_subgame';
@@ -575,17 +582,31 @@ class RentzGame {
     this.summaryContinueSet.clear();
 
     const chooserAvailable = this.availableSubgames[this.chooserId] || [];
-    // Când jucătorul mai are de jucat un singur joc (ultimul lui joc), se joacă direct pe puncte normale (×1, ca Pe Văzute)
+    // Când jucătorul mai are de jucat un singur joc:
+    // - în modul „totals_blind” ambele jocuri sunt obligatoriu Pe Nevăzute (×2)
+    // - în celelalte moduri, ultimul joc rămas se joacă direct pe puncte normale (×1)
     if (chooserAvailable.length === 1) {
       const lastSubgameId = chooserAvailable[0];
-      this.isBlind = false;
-      this.scoreMultiplier = 1;
+      this.isBlind = Boolean(this.forceAllBlind);
+      this.scoreMultiplier = this.forceAllBlind ? 2 : 1;
       this.cardsRevealed = true;
       this.phase = 'choosing_subgame';
       this.chooseSubgame(this.chooserId, lastSubgameId, { automated: true });
       if (this.phase !== 'checking_rentz_refusal') {
-        this.statusBanner = `Ultimul joc pentru ${chooser.nickname}: ${this.currentSubgame.name} (punctaj normal ×1) — ${chooser.nickname} deschide!`;
+        const multLabel = this.forceAllBlind ? 'PE NEVĂZUTE ×2' : 'punctaj normal ×1';
+        this.statusBanner = `Ultimul joc pentru ${chooser.nickname}: ${this.currentSubgame.name} (${multLabel}) — ${chooser.nickname} deschide!`;
       }
+      return;
+    }
+
+    // În modul „Doar Totale ×2”, sărim direct la alegerea sub-jocului cu cărțile ascunse și punctaj dublu (×2)
+    if (this.forceAllBlind) {
+      this.isBlind = true;
+      this.scoreMultiplier = 2;
+      this.cardsRevealed = false;
+      this.phase = 'choosing_subgame';
+      this.statusBanner = `🔥 ${chooser.nickname} alege PE NEVĂZUTE (×2) între Totale Plus și Totale Minus...`;
+      this.armSelectionTimer();
       return;
     }
 
