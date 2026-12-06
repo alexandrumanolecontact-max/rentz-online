@@ -224,6 +224,12 @@ const SEEDED_COMMITS = [
     date: '2026-12-06T21:05:37+02:00',
     subject: 'Eliminate login screen flash on startup with synchronous pre-paint session bootstrap and parallel socket init',
   },
+  {
+    hash: '4f5f2c4136813203d340649b04caa35dadd143a2',
+    shortHash: '4f5f2c4',
+    date: '2026-12-07T00:03:09+02:00',
+    subject: 'Add corner game version badge (V1.0 + 0.1/commit) and Admin version history tab',
+  },
 ];
 
 function formatVersionFromIndex(zeroBasedIndex) {

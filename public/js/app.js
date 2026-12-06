@@ -101,6 +101,7 @@ const state = {
   publicRooms: [],
   menuMode: 'public',
   publicDraft: {
+    isPublic: true,
     maxPlayers: 4,
     requireFullRoom: false,
     turnSeconds: 30,
@@ -1128,20 +1129,37 @@ function initPublicConfiguratorPills() {
 
 initPublicConfiguratorPills();
 
-btnOpenCreatePublic?.addEventListener('click', () => {
+function openRoomConfiguratorModal(isPublicMode) {
+  state.publicDraft.isPublic = Boolean(isPublicMode);
+  const modalTitleEl = document.getElementById('create-room-modal-title');
+  if (modalTitleEl) {
+    modalTitleEl.textContent = isPublicMode
+      ? '🌐 Creează Lobby Public'
+      : '🔒 Creează Cameră Privată';
+  }
+  if (btnSubmitCreatePublic) {
+    btnSubmitCreatePublic.textContent = isPublicMode
+      ? '🌐 Deschide Lobby-ul Public'
+      : '🔒 Creează Camera Privată';
+  }
   if (inputPublicRoomName) {
     inputPublicRoomName.value = '';
     inputPublicRoomName.placeholder = `Masa lui ${state.user?.displayName || 'Jucător'}`;
   }
   syncPublicDraftModalUI();
   modalCreatePublicRoom?.classList.remove('hidden');
+}
+
+btnOpenCreatePublic?.addEventListener('click', () => {
+  openRoomConfiguratorModal(true);
 });
 
 formCreatePublicRoom?.addEventListener('submit', (e) => {
   e.preventDefault();
   btnSubmitCreatePublic.disabled = true;
+  const isPub = Boolean(state.publicDraft.isPublic);
   const options = {
-    isPublic: true,
+    isPublic: isPub,
     roomName: inputPublicRoomName?.value.trim() || '',
     maxPlayers: state.publicDraft.maxPlayers,
     requireFullRoom: state.publicDraft.maxPlayers > 3 ? state.publicDraft.requireFullRoom : false,
@@ -1152,7 +1170,11 @@ formCreatePublicRoom?.addEventListener('submit', (e) => {
   socket.emit('room:create', { options }, (res) => {
     btnSubmitCreatePublic.disabled = false;
     if (!res || !res.ok) {
-      showToast(res?.error || 'Nu s-a putut crea lobby-ul public.', true);
+      showToast(
+        res?.error ||
+          (isPub ? 'Nu s-a putut crea lobby-ul public.' : 'Nu s-a putut crea camera privată.'),
+        true
+      );
       return;
     }
     modalCreatePublicRoom?.classList.add('hidden');
@@ -1173,15 +1195,7 @@ btnQuickJoinPublic?.addEventListener('click', () => {
 });
 
 btnCreateRoom.addEventListener('click', () => {
-  btnCreateRoom.disabled = true;
-  socket.emit('room:create', { options: { isPublic: false } }, (res) => {
-    btnCreateRoom.disabled = false;
-    if (!res || !res.ok) {
-      showToast(res?.error || 'Nu s-a putut crea camera.', true);
-      return;
-    }
-    handleRoomState(res.room);
-  });
+  openRoomConfiguratorModal(false);
 });
 
 inputRoomCode.addEventListener('input', () => {

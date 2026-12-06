@@ -534,10 +534,10 @@
         <!-- Opțiunea 1: Create Room Privat -->
         <section class="action-panel">
           <div class="panel-icon">🔒</div>
-          <h2>Create Private Room</h2>
-          <p>Creează o cameră privată (3–6 jucători), intră în lobby și trimite codul de invitație doar prietenilor tăi.</p>
+          <h2>Cameră Privată</h2>
+          <p>Alege numărul de jucători (3–6), timpul pe mutare și regulile partidei, apoi trimite codul de invitație doar prietenilor tăi.</p>
           <button id="btn-create-room" type="button" class="btn btn-primary btn-lg">
-            Creează Cameră Privată
+            + Creează Cameră Privată
           </button>
         </section>
 
@@ -1086,11 +1086,11 @@
     </div>
   </div>
 
-  <!-- MODAL: Creare Lobby Public Personalizat -->
+  <!-- MODAL: Configurare & Creare Cameră (Publică sau Privată) -->
   <div id="modal-create-public-room" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card modal-lg">
       <div class="modal-header">
-        <h3>🌐 Creează Lobby Public</h3>
+        <h3 id="create-room-modal-title">🌐 Creează Lobby Public</h3>
         <button type="button" class="btn-close" data-close-modal="modal-create-public-room">✕</button>
       </div>
       <div class="modal-body">
