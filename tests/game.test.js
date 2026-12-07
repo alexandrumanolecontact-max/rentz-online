@@ -1179,6 +1179,44 @@ async function runTests() {
   assert.strictEqual(computeBlindRate(p2Sum.blindRoundsChosen, p2Sum.blindEligibleRounds), 0);
   brGame.destroy();
 
+  console.log('21. Verificare mod Guest Demo izolat (fara cont, 3 jucatori cu 2 boti, fara join cu cod, curatare instant la disconnect)...');
+  const rmGuest = new RoomManager();
+  const demoRes = rmGuest.createGuestDemoMatch('guest_demo01', 'sock_guest_demo01');
+  assert.strictEqual(demoRes.ok, true, 'Guest Demo trebuie sa porneasca instant!');
+  const demoRoom = demoRes.room;
+  assert.strictEqual(demoRoom.isGuestDemo, true);
+  assert.strictEqual(demoRoom.isPublic, false);
+  assert.strictEqual(demoRoom.status, 'in_game');
+  assert.strictEqual(demoRoom.settings.gamePreset, 'short');
+  assert.strictEqual(demoRoom.settings.allowBlind, true);
+  assert.strictEqual(demoRoom.players.length, 3);
+  assert.strictEqual(demoRoom.players[0].id, 'guest_demo01');
+  assert.strictEqual(demoRoom.players[0].nickname, 'Vizitator');
+  assert.strictEqual(Boolean(demoRoom.players[0].isBot), false);
+  assert.strictEqual(Boolean(demoRoom.players[1].isBot), true);
+  assert.strictEqual(Boolean(demoRoom.players[2].isBot), true);
+  assert.strictEqual(demoRoom.game.totalRounds, 15, 'Guest Demo (short, 3 jucatori) trebuie sa aiba 15 runde!');
+  assert.strictEqual(demoRoom.game.chooserId, 'guest_demo01', 'Vizitatorul trebuie sa aleaga primul in runda 1!');
+  assert.strictEqual(
+    rmGuest.getPublicRoomsList().some((r) => r.code === demoRoom.code),
+    false,
+    'Camera Guest Demo NU trebuie sa apara in lista de camere publice!'
+  );
+  const joinDemoRes = rmGuest.joinRoom(demoRoom.code, 'real_u1', 'Ion', 'sock_real_u1');
+  assert.strictEqual(joinDemoRes.ok, false, 'Niciun alt jucator nu trebuie sa poata intra cu cod in camera Demo!');
+  const updDemoRes = rmGuest.updateRoomSettings('guest_demo01', { isPublic: true });
+  assert.strictEqual(updDemoRes.ok, false, 'Camera Guest Demo nu poate fi modificata sau facuta publica!');
+  const serDemo = rmGuest.serializeRoomForPlayer(demoRoom, 'guest_demo01');
+  assert.strictEqual(serDemo.isGuestDemo, true);
+  const snapDuringDemo = rmGuest.getAdminLiveSnapshot();
+  assert.strictEqual(snapDuringDemo.guestDemosActive, 1);
+  assert.strictEqual(snapDuringDemo.rooms[0].isGuestDemo, true);
+  const discDemoRes = rmGuest.handleSocketDisconnect('sock_guest_demo01');
+  assert.strictEqual(discDemoRes.deleted, true, 'La disconnect, camera Guest Demo trebuie stearsa instant!');
+  assert.strictEqual(discDemoRes.wasGuestDemo, true);
+  assert.strictEqual(rmGuest.getRoomByPlayer('guest_demo01'), null);
+  assert.strictEqual(rmGuest.getAdminLiveSnapshot().guestDemosActive, 0);
+
   io.close();
   await new Promise((resolve) => server.close(resolve));
 

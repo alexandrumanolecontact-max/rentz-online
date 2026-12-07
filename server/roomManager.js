@@ -12,6 +12,7 @@ const { RentzGame } = require('./gameEngine');
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 6;
 const MAX_ACTIVE_ROOMS = 250;
+const MAX_GUEST_DEMO_ROOMS = 120;
 const STALE_LOBBY_TTL_MS = 45 * 60 * 1000; // 45 minute inactivitate în lobby
 const BOT_ROSTER_NAMES = [
   'Bot Tudor',
@@ -142,7 +143,11 @@ class RoomManager {
     this.leaveRoom(playerId);
 
     this.pruneStaleLobbies();
-    if (this.rooms.size >= MAX_ACTIVE_ROOMS) {
+    let regularRoomsCount = 0;
+    for (const r of this.rooms.values()) {
+      if (!r.isGuestDemo) regularRoomsCount += 1;
+    }
+    if (regularRoomsCount >= MAX_ACTIVE_ROOMS) {
       return {
         ok: false,
         error: 'Sunt prea multe camere active pe server în acest moment. Încearcă o cameră publică existentă.',
@@ -182,6 +187,97 @@ class RoomManager {
     return { ok: true, room };
   }
 
+  /**
+   * Creează și pornește instant un meci rapid de demonstrație (1 vizitator fără cont + 2 Boți tactici,
+   * mod Scurt de 5 sub-jocuri reprezentative: K♥, 10♣, Totale −, Totale +, Rentz).
+   * Camera este complet privată, neaccesibilă prin cod, nu se salvează în DB și se șterge imediat la ieșire/disconnect.
+   */
+  createGuestDemoMatch(guestId, socketId) {
+    if (!guestId || !socketId) {
+      return { ok: false, error: 'Conexiune invalidă pentru modul Demo.' };
+    }
+
+    this.leaveRoom(guestId);
+    this.pruneStaleLobbies();
+
+    let activeDemos = 0;
+    for (const r of this.rooms.values()) {
+      if (r.isGuestDemo) activeDemos += 1;
+    }
+    if (activeDemos >= MAX_GUEST_DEMO_ROOMS) {
+      return {
+        ok: false,
+        error:
+          'Sunt foarte multe meciuri demo active în acest moment. Încearcă din nou în câteva secunde sau creează un cont gratuit!',
+      };
+    }
+
+    const code = this.generateInviteCode();
+    const now = Date.now();
+    const bot1Id = `bot_${crypto.randomBytes(4).toString('hex')}`;
+    const bot2Id = `bot_${crypto.randomBytes(4).toString('hex')}`;
+
+    const room = {
+      code,
+      hostId: guestId,
+      isPublic: false,
+      isGuestDemo: true,
+      roomName: 'Meci Demo (cu Boți)',
+      status: 'lobby',
+      minPlayers: 3,
+      maxPlayers: 3,
+      settings: {
+        turnSeconds: 30,
+        allowBlind: true,
+        gamePreset: 'short',
+        requireFullRoom: false,
+      },
+      players: [
+        {
+          id: guestId,
+          nickname: 'Vizitator',
+          avatarUrl: null,
+          socketId,
+          accessToken: '',
+          isBot: false,
+          isGuest: true,
+          ready: true,
+          connected: true,
+        },
+        {
+          id: bot1Id,
+          nickname: 'Bot Tudor',
+          avatarUrl: null,
+          socketId: null,
+          accessToken: '',
+          isBot: true,
+          isLobbyBot: true,
+          ready: true,
+          connected: true,
+        },
+        {
+          id: bot2Id,
+          nickname: 'Bot Elena',
+          avatarUrl: null,
+          socketId: null,
+          accessToken: '',
+          isBot: true,
+          isLobbyBot: true,
+          ready: true,
+          connected: true,
+        },
+      ],
+      game: null,
+      createdAt: now,
+      lastActivityAt: now,
+    };
+
+    this.rooms.set(code, room);
+    this.playerRoomMap.set(guestId, code);
+    this.startGame(room);
+    return { ok: true, room };
+  }
+
   joinRoom(playerId, rawNickname, rawCode, socketId, accessToken = '', avatarUrl = null) {
     const nickname = this.sanitizeNickname(rawNickname);
     if (nickname.length < 2) {
@@ -196,6 +292,9 @@ class RoomManager {
     const room = this.rooms.get(code);
     if (!room) {
       return { ok: false, error: 'Nu există nicio cameră activă cu acest cod.' };
+    }
+    if (room.isGuestDemo) {
+      return { ok: false, error: 'Această cameră este un meci demo individual.' };
     }
 
     // Dacă același jucător reconectează în aceeași cameră
@@ -360,6 +459,9 @@ class RoomManager {
     const room = this.getRoomByPlayer(hostId);
     if (!room) {
       return { ok: false, error: 'Nu te afli în nicio cameră.' };
+    }
+    if (room.isGuestDemo) {
+      return { ok: false, error: 'Setările nu pot fi modificate în modul Demo.' };
     }
     if (room.status !== 'lobby') {
       return { ok: false, error: 'Setările camerei pot fi modificate doar în lobby.' };
@@ -615,6 +717,12 @@ class RoomManager {
 
       player.connected = false;
 
+      // Camerele Guest Demo (fără cont) se curăță imediat la închiderea tab-ului pentru zero consum de memorie
+      if (room.isGuestDemo) {
+        this.leaveRoom(player.id);
+        return { code, deleted: true, wasGuestDemo: true };
+      }
+
       if (room.status === 'lobby') {
         // Perioadă de grație scurtă pentru refresh (F5) în lobby
         this.clearDisconnectTimer(player.id);
@@ -717,9 +825,11 @@ class RoomManager {
     let humansInRooms = 0;
     let humansInGame = 0;
     let botsActive = 0;
+    let guestDemosActive = 0;
     const rooms = [];
 
     for (const room of this.rooms.values()) {
+      if (room.isGuestDemo) guestDemosActive += 1;
       const isInGame = room.status === 'in_game';
       if (isInGame) inGameCount += 1;
       else lobbiesCount += 1;
@@ -759,6 +869,7 @@ class RoomManager {
         roomName: room.roomName || 'Cameră Rentz',
         status: room.status,
         isPublic: Boolean(room.isPublic),
+        isGuestDemo: Boolean(room.isGuestDemo),
         minPlayers: room.minPlayers,
         maxPlayers: room.maxPlayers,
         createdAt: room.createdAt,
@@ -795,6 +906,7 @@ class RoomManager {
       humansInRooms,
       humansInGame,
       botsActive,
+      guestDemosActive,
       rooms,
     };
   }
@@ -809,6 +921,7 @@ class RoomManager {
       code: room.code,
       hostId: room.hostId,
       isPublic: Boolean(room.isPublic),
+      isGuestDemo: Boolean(room.isGuestDemo),
       roomName: room.roomName || 'Cameră Rentz',
       status: room.status,
       minPlayers: room.minPlayers,

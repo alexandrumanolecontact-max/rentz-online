@@ -4028,6 +4028,7 @@ html[data-auth-boot='menu'] #screen-menu {
 html[data-auth-boot='restoring'] #screen-auth .brand-subtitle,
 html[data-auth-boot='restoring'] #screen-auth #auth-tabs,
 html[data-auth-boot='restoring'] #screen-auth .stack-form,
+html[data-auth-boot='restoring'] #screen-auth #auth-guest-demo-box,
 html[data-auth-boot='restoring'] #screen-auth .auth-quick-links,
 html[data-auth-boot='restoring'] #screen-auth #despre-rentz {
   display: none !important;
@@ -4322,5 +4323,162 @@ html[data-auth-boot='restoring'] #screen-auth .auth-restoring-box {
   .subgame-announce-pill {
     font-size: 0.68rem;
     padding: 1px 8px;
+  }
+}
+
+/* ==================== GUEST DEMO (MECI RAPID CU BOȚI FĂRĂ CONT) ==================== */
+
+.auth-guest-demo-box {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 2px;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+.btn-guest-demo {
+  width: 100%;
+  background: linear-gradient(135deg, rgba(38, 184, 119, 0.2), rgba(24, 128, 86, 0.28));
+  border: 1px solid rgba(59, 232, 152, 0.55);
+  color: #b7ffdd;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  box-shadow: 0 6px 18px rgba(10, 42, 29, 0.35);
+  transition: transform 0.14s ease, background 0.16s ease, border-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.btn-guest-demo:not(:disabled):hover {
+  background: linear-gradient(135deg, rgba(38, 184, 119, 0.3), rgba(24, 128, 86, 0.4));
+  border-color: rgba(114, 248, 185, 0.85);
+  color: #e6fff3;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px rgba(24, 150, 96, 0.28);
+}
+
+.auth-guest-hint {
+  margin: 0;
+  font-size: 0.77rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* Activăm al 4-lea rând în .game-layout DOAR în timpul unui meci Guest Demo */
+.game-layout.has-guest-banner {
+  grid-template-rows: auto auto 1fr auto;
+}
+
+.guest-demo-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 14px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, rgba(20, 68, 48, 0.94), rgba(14, 41, 31, 0.96));
+  border: 1px solid rgba(234, 191, 96, 0.48);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  min-height: 36px;
+}
+
+.guest-demo-banner-text {
+  font-size: 0.84rem;
+  color: #d9efe4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.guest-demo-banner-text strong {
+  color: var(--gold-bright);
+  font-weight: 700;
+}
+
+.btn-guest-cta {
+  background: linear-gradient(135deg, var(--gold-bright), var(--gold));
+  color: #161105;
+  border: 1px solid rgba(255, 232, 168, 0.7);
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding: 5px 12px;
+  font-size: 0.79rem;
+}
+
+.btn-guest-cta:not(:disabled):hover {
+  filter: brightness(1.06);
+}
+
+.guest-gameover-note {
+  margin: 4px 0 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(38, 184, 119, 0.12);
+  border: 1px solid rgba(59, 232, 152, 0.35);
+  color: #c5f7de;
+  font-size: 0.86rem;
+  line-height: 1.4;
+}
+
+.guest-gameover-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 600px) {
+  .auth-guest-demo-box {
+    margin-top: 14px;
+    gap: 6px;
+  }
+
+  .btn-guest-demo {
+    font-size: 0.92rem;
+    padding: 12px 14px;
+  }
+
+  .auth-guest-hint {
+    font-size: 0.73rem;
+  }
+
+  #screen-game .game-layout.has-guest-banner {
+    grid-template-rows: auto auto 1fr auto;
+  }
+
+  #screen-game .guest-demo-banner {
+    padding: 4px 8px;
+    min-height: 28px;
+    border-radius: 9px;
+    gap: 8px;
+  }
+
+  #screen-game .guest-demo-banner-text {
+    font-size: 0.72rem;
+  }
+
+  #screen-game .btn-guest-cta {
+    padding: 3px 9px;
+    font-size: 0.7rem;
+    line-height: 1.25;
   }
 }

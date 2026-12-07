@@ -96,6 +96,7 @@ function loadLocalPrefs() {
 
 const state = {
   user: null, // { id, username, email, preferences }
+  isGuestDemo: false,
   accessToken: '',
   room: null,
   publicRooms: [],
@@ -185,6 +186,11 @@ const formResetPassword = document.getElementById('form-reset-password');
 const resetNewPassword = document.getElementById('reset-new-password');
 const resetConfirmPassword = document.getElementById('reset-confirm-password');
 const btnSubmitReset = document.getElementById('btn-submit-reset');
+const authGuestDemoBox = document.getElementById('auth-guest-demo-box');
+const btnStartGuestDemo = document.getElementById('btn-start-guest-demo');
+const gameLayoutEl = document.getElementById('game-layout');
+const guestDemoBanner = document.getElementById('guest-demo-banner');
+const btnGuestCreateAccount = document.getElementById('btn-guest-create-account');
 
 // Referințe DOM Meniu, Lobby & Joc
 const headerUserAvatar = document.getElementById('header-user-avatar');
@@ -353,6 +359,13 @@ function switchAuthView(view) {
   formRegister.classList.toggle('hidden', view !== 'register');
   formForgot.classList.toggle('hidden', view !== 'forgot');
   formResetPassword.classList.toggle('hidden', view !== 'reset');
+  authGuestDemoBox?.classList.toggle('hidden', !showTabs);
+}
+
+function syncGuestDemoBanner() {
+  const active = Boolean(state.isGuestDemo);
+  guestDemoBanner?.classList.toggle('hidden', !active);
+  gameLayoutEl?.classList.toggle('has-guest-banner', active);
 }
 
 function renderOnlineCount(count) {
@@ -558,6 +571,8 @@ function emitSessionInit() {
       }
       return;
     }
+    state.isGuestDemo = false;
+    syncGuestDemoBanner();
     state.user = res.user;
     if (res.appVersion) {
       setDisplayedAppVersion(res.appVersion);
@@ -595,15 +610,142 @@ function emitSessionInit() {
   });
 }
 
+let guestDemoStarting = false;
+let guestDemoDisconnectedDuringMatch = false;
+
+function waitForSocketConnection(timeoutMs = 12000) {
+  if (socket.connected) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      socket.off('connect', onConnect);
+      socket.off('connect_error', onError);
+      resolve(ok);
+    };
+    const onConnect = () => finish(true);
+    const onError = () => finish(false);
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    socket.on('connect', onConnect);
+    socket.on('connect_error', onError);
+    socket.connect();
+  });
+}
+
+async function startGuestDemoMatch(triggerBtn = null) {
+  if (guestDemoStarting) return;
+  guestDemoStarting = true;
+  const btn = triggerBtn || btnStartGuestDemo;
+  const prevText = btn ? btn.textContent : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Se pregătește masa...';
+  }
+  if (btnStartGuestDemo && btnStartGuestDemo !== btn) {
+    btnStartGuestDemo.disabled = true;
+  }
+
+  try {
+    const connected = await waitForSocketConnection(12000);
+    if (!connected) {
+      showToast('Nu s-a putut contacta serverul. Verifică conexiunea și încearcă din nou.', true);
+      return;
+    }
+
+    await new Promise((resolve) => {
+      let done = false;
+      const timer = setTimeout(() => {
+        if (done) return;
+        done = true;
+        showToast('Serverul răspunde greu. Încearcă din nou în câteva secunde.', true);
+        resolve();
+      }, 12000);
+
+      socket.emit('session:start_guest_demo', {}, (res) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        if (!res || !res.ok || !res.room || !res.guestUser) {
+          showToast(res?.error || 'Nu s-a putut porni meciul Demo.', true);
+          resolve();
+          return;
+        }
+        clearAuthBootState();
+        guestDemoDisconnectedDuringMatch = false;
+        state.isGuestDemo = true;
+        state.accessToken = '';
+        state.user = res.guestUser;
+        state.lastAnnouncedSubgameKey = '';
+        hideSubgameAnnouncement({ immediate: true });
+        if (res.appVersion) {
+          setDisplayedAppVersion(res.appVersion);
+        }
+        syncGuestDemoBanner();
+        handleRoomState(res.room);
+        showToast('Mod Demo pornit! Joci cu 2 Boți inteligenți — tu alegi primul joc.', false);
+        resolve();
+      });
+    });
+  } finally {
+    guestDemoStarting = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = prevText;
+    }
+    if (btnStartGuestDemo && btnStartGuestDemo !== btn) {
+      btnStartGuestDemo.disabled = false;
+    }
+  }
+}
+
+function exitGuestDemo({ targetAuthView = 'login', focusRegister = false, emitLeave = true } = {}) {
+  if (emitLeave && socket.connected) {
+    socket.emit('room:leave', {});
+  }
+  modalScores?.classList.add('hidden');
+  modalRules?.classList.add('hidden');
+  modalAccountSettings?.classList.add('hidden');
+  guestDemoDisconnectedDuringMatch = false;
+  state.isGuestDemo = false;
+  state.user = null;
+  state.room = null;
+  state.lastAnnouncedSubgameKey = '';
+  syncGuestDemoBanner();
+  hideSubgameAnnouncement({ immediate: true });
+  stopTurnTicker();
+  clearAllCardAnimations();
+  showScreen('auth');
+  switchAuthView(targetAuthView);
+  if (focusRegister) {
+    setTimeout(() => regUsername?.focus(), 60);
+  }
+}
+
+btnStartGuestDemo?.addEventListener('click', () => {
+  startGuestDemoMatch(btnStartGuestDemo);
+});
+
+btnGuestCreateAccount?.addEventListener('click', () => {
+  exitGuestDemo({ targetAuthView: 'register', focusRegister: true });
+});
+
 socket.on('connect', () => {
   sessionInitInFlightKey = '';
   if (state.accessToken && !state.inPasswordRecovery) {
     emitSessionInit();
+  } else if (state.isGuestDemo && guestDemoDisconnectedDuringMatch) {
+    exitGuestDemo({ targetAuthView: 'login', emitLeave: false });
+    showToast('Conexiunea s-a întrerupt și meciul Demo s-a închis. Poți porni unul nou oricând!', false);
   }
 });
 
 socket.on('disconnect', () => {
   sessionInitInFlightKey = '';
+  if (state.isGuestDemo && state.room) {
+    guestDemoDisconnectedDuringMatch = true;
+  }
 });
 
 socket.on('room:state', (roomPayload) => {
@@ -647,6 +789,10 @@ socket.on('room:kicked', (payload) => {
 
 function handleRoomState(room) {
   state.room = room;
+  if (room?.isGuestDemo) {
+    state.isGuestDemo = true;
+  }
+  syncGuestDemoBanner();
   if (room.notice) {
     showToast(room.notice, false);
   }
@@ -878,6 +1024,8 @@ async function performLogout() {
       // Ignorăm erorile de rețea la deconectare
     }
   }
+  state.isGuestDemo = false;
+  syncGuestDemoBanner();
   state.user = null;
   state.accessToken = '';
   state.room = null;
@@ -2266,8 +2414,35 @@ function renderTableCenter(g, me) {
     const winnersNames = winners.map((w) => escapeHtml(w.nickname)).join(', ');
     const zeroNote = topEntry?.isZeroWinner ? ' — Victorie specială cu 0 puncte exact!' : '';
 
+    const isDemoGame = Boolean(state.isGuestDemo || state.room?.isGuestDemo);
+    const footerHtml = isDemoGame
+      ? `
+      <p class="guest-gameover-note">
+        Ți-a plăcut meciul? <strong>Creează un cont gratuit</strong> ca să joci cu prietenii, să intri în camere publice și să îți salvezi scorurile &amp; statisticile!
+      </p>
+      <div class="guest-gameover-actions">
+        <button id="btn-guest-gameover-register" type="button" class="btn btn-primary">
+          ✨ Creează Cont Gratis
+        </button>
+        <button id="btn-guest-gameover-replay" type="button" class="btn btn-outline">
+          🔄 Mai joacă un meci Demo
+        </button>
+        <button id="btn-guest-gameover-login" type="button" class="btn btn-ghost">
+          Am deja cont
+        </button>
+      </div>`
+      : `
+      <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap">
+        <button id="btn-gameover-stats" type="button" class="btn btn-outline">
+          📊 Vezi Statistici
+        </button>
+        <button id="btn-back-lobby" type="button" class="btn btn-primary">
+          Înapoi în Lobby (Joc Nou)
+        </button>
+      </div>`;
+
     panel.innerHTML = `
-      <h3>🏆 Partidă Încheiată!</h3>
+      <h3>🏆 ${isDemoGame ? 'Meci Demo Încheiat!' : 'Partidă Încheiată!'}</h3>
       <p class="summary-reason">Câștigător: <strong>${winnersNames}</strong>${zeroNote}</p>
       <table class="summary-table">
         <thead>
@@ -2279,25 +2454,30 @@ function renderTableCenter(g, me) {
         </thead>
         <tbody>${rowsHtml}</tbody>
       </table>
-      <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap">
-        <button id="btn-gameover-stats" type="button" class="btn btn-outline">
-          📊 Vezi Statistici
-        </button>
-        <button id="btn-back-lobby" type="button" class="btn btn-primary">
-          Înapoi în Lobby (Joc Nou)
-        </button>
-      </div>
+      ${footerHtml}
     `;
 
     tableCenter.appendChild(panel);
-    document.getElementById('btn-gameover-stats')?.addEventListener('click', () => {
-      openProfileStatsModal();
-    });
-    document.getElementById('btn-back-lobby')?.addEventListener('click', () => {
-      socket.emit('room:return_to_lobby', {}, (res) => {
-        if (res && !res.ok) showToast(res.error, true);
+    if (isDemoGame) {
+      document.getElementById('btn-guest-gameover-register')?.addEventListener('click', () => {
+        exitGuestDemo({ targetAuthView: 'register', focusRegister: true });
       });
-    });
+      document.getElementById('btn-guest-gameover-replay')?.addEventListener('click', (e) => {
+        startGuestDemoMatch(e.currentTarget);
+      });
+      document.getElementById('btn-guest-gameover-login')?.addEventListener('click', () => {
+        exitGuestDemo({ targetAuthView: 'login' });
+      });
+    } else {
+      document.getElementById('btn-gameover-stats')?.addEventListener('click', () => {
+        openProfileStatsModal();
+      });
+      document.getElementById('btn-back-lobby')?.addEventListener('click', () => {
+        socket.emit('room:return_to_lobby', {}, (res) => {
+          if (res && !res.ok) showToast(res.error, true);
+        });
+      });
+    }
   }
 }
 
@@ -2496,6 +2676,10 @@ document.getElementById('btn-open-rules').addEventListener('click', () => {
 });
 
 document.getElementById('btn-leave-game').addEventListener('click', () => {
+  if (state.isGuestDemo || state.room?.isGuestDemo) {
+    exitGuestDemo({ targetAuthView: 'login' });
+    return;
+  }
   if (
     !window.confirm(
       'Sigur vrei să părăsești meciul? Jocul va continua pentru ceilalți jucători, iar locul și scorul tău vor fi preluate de un Bot.'
@@ -2876,6 +3060,18 @@ function formatRemainingTimeRo(nextIso) {
 }
 
 function renderAccountSettingsModal() {
+  const accountTabBtn = document.querySelector('.settings-tab[data-settings-tab="account"]');
+  const isDemo = Boolean(state.isGuestDemo);
+  accountTabBtn?.classList.toggle('hidden', isDemo);
+
+  if (isDemo) {
+    if (activeSettingsTab === 'account') {
+      switchSettingsTab('gameplay');
+    }
+    syncSettingsPreferencesControls();
+    return;
+  }
+
   const u = state.user;
   if (!u) return;
 
@@ -4315,7 +4511,7 @@ function renderAdminOverviewTab(data) {
       <div class="admin-live-pill-box">
         <span class="kpi-label">🃏 Activitate mese în timp real</span>
         <strong>${rs.inGameCount || 0} în meci · ${rs.lobbiesCount || 0} în lobby</strong>
-        <span class="kpi-sub">${rs.humansInRooms || 0} oameni și ${rs.botsActive || 0} boți la mese</span>
+        <span class="kpi-sub">${rs.humansInRooms || 0} oameni și ${rs.botsActive || 0} boți la mese · 🎮 ${live.activeGuestDemos || 0} demo (${live.totalGuestDemosStarted || 0} pornite)</span>
       </div>
       <div class="admin-live-pill-box">
         <span class="kpi-label">⏱ Stare server &amp; Uptime</span>
@@ -4406,7 +4602,9 @@ function renderAdminLiveTab(data) {
     rooms.length > 0
       ? rooms
           .map((rm) => {
-            const visChip = rm.isPublic
+            const visChip = rm.isGuestDemo
+              ? '<span class="mini-chip good-chip">🎮 Demo (fără cont)</span>'
+              : rm.isPublic
               ? '<span class="mini-chip good-chip">🌐 Publică</span>'
               : '<span class="mini-chip">🔒 Privată</span>';
             const stateChip =

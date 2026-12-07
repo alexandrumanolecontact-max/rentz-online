@@ -260,6 +260,12 @@ const SEEDED_COMMITS = [
     date: '2026-12-07T14:34:29+02:00',
     subject: 'Add Doar Rentz game mode (2x/player, classic 400/200/100 scoring, capete reshuffle)',
   },
+  {
+    hash: 'fa1c1fbf4bc425772ea0a3f42899c302aaa71e43',
+    shortHash: 'fa1c1fb',
+    date: '2026-12-07T14:57:17+02:00',
+    subject: 'Compute blind rounds percentage exclusively from rounds with a seen/blind choice',
+  },
 ];
 
 function formatVersionFromIndex(zeroBasedIndex) {

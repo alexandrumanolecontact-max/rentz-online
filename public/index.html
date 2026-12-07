@@ -359,6 +359,14 @@
         </button>
       </form>
 
+      <div id="auth-guest-demo-box" class="auth-guest-demo-box">
+        <div class="auth-divider"><span>sau</span></div>
+        <button type="button" id="btn-start-guest-demo" class="btn btn-guest-demo btn-lg">
+          🎮 Încearcă un meci rapid cu Boți
+        </button>
+        <p class="auth-guest-hint">Fără cont · Gratis · Intri direct la masă (5 jocuri)</p>
+      </div>
+
       <div class="auth-quick-links">
         <a href="#despre-rentz" class="auth-seo-anchor">↓ Despre Rentz Online</a>
         <span>·</span>
@@ -642,7 +650,19 @@
 
   <!-- ECRAN 4: Masa de Joc Rentz -->
   <main id="screen-game" class="screen">
-    <div class="game-layout">
+    <div id="game-layout" class="game-layout">
+      <!-- Bară subtilă afișată EXCLUSIV în modul Guest Demo (fără cont) -->
+      <div id="guest-demo-banner" class="guest-demo-banner hidden" role="region" aria-label="Mod Demo">
+        <span class="guest-demo-banner-text">
+          <strong>🎮 Mod Demo</strong>
+          <span class="mobile-hide-chip"> — joacă cu prietenii și salvează scorul creând un cont gratuit</span>
+          <span class="mobile-only-inline"> · scorul nu se salvează</span>
+        </span>
+        <button id="btn-guest-create-account" type="button" class="btn btn-sm btn-guest-cta">
+          Creează cont<span class="mobile-hide-chip"> gratis</span> →
+        </button>
+      </div>
+
       <!-- Bara de sus -->
       <header class="game-hud">
         <div class="hud-left">

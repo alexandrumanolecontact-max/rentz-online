@@ -1,5 +1,6 @@
 require('dotenv').config();
 
+const crypto = require('crypto');
 const path = require('path');
 const http = require('http');
 const express = require('express');
@@ -354,6 +355,7 @@ const roomManager = new RoomManager(
     broadcastRoomState(roomCode);
   },
   (room, matchSummary) => {
+    if (room?.isGuestDemo) return;
     saveCompletedMatch(room, matchSummary).catch((err) => {
       console.error('Eroare la salvarea meciului in istoric:', err?.message || err);
     });
@@ -369,6 +371,7 @@ function broadcastPublicRooms() {
 
 const serverStartedAt = Date.now();
 let peakOnlineSinceBoot = 0;
+let totalGuestDemosStarted = 0;
 const onlineSocketsByUser = new Map(); // userId -> Set<socketId>
 const onlineUserMeta = new Map(); // userId -> { userId, username, displayName, avatarUrl, connectedSince }
 
@@ -440,13 +443,17 @@ function getLiveServerStats() {
 
   onlinePlayers.sort((a, b) => b.connectedSince - a.connectedSince);
 
+  const roomSnapshot = roomManager.getAdminLiveSnapshot();
+
   return {
     onlineNow: onlineSocketsByUser.size,
     peakOnlineSinceBoot,
+    activeGuestDemos: roomSnapshot.guestDemosActive || 0,
+    totalGuestDemosStarted,
     serverStartedAt,
     uptimeSeconds: Math.floor((Date.now() - serverStartedAt) / 1000),
     onlinePlayers,
-    roomSnapshot: roomManager.getAdminLiveSnapshot(),
+    roomSnapshot,
   };
 }
 
@@ -507,7 +514,17 @@ io.on('connection', (socket) => {
   let verifiedDisplayName = null;
   let verifiedAvatarUrl = null;
   let latestAccessToken = '';
+  let isGuestDemo = false;
   const checkEventRate = socketGuard.createSocketEventLimiter();
+
+  const rejectGuestMultiplayer = (ack) => {
+    if (typeof ack === 'function') {
+      ack({
+        ok: false,
+        error: 'Creează un cont gratuit pentru a juca multiplayer sau cu prietenii!',
+      });
+    }
+  };
 
   // Protecție anti-flood pe pachetele Socket.IO
   socket.use((packet, next) => {
@@ -549,13 +566,17 @@ io.on('connection', (socket) => {
       return;
     }
 
-    if (playerId && playerId !== verified.user.id) {
+    if (isGuestDemo && playerId) {
+      roomManager.leaveRoom(playerId);
+      isGuestDemo = false;
+    } else if (playerId && playerId !== verified.user.id) {
       removeOnlineSocket(playerId, socket.id);
     }
     playerId = verified.user.id;
     verifiedDisplayName = verified.user.displayName;
     verifiedAvatarUrl = verified.user.avatarUrl || null;
     latestAccessToken = data.accessToken;
+    isGuestDemo = false;
 
     touchUserPresenceServer(playerId);
 
@@ -613,6 +634,62 @@ io.on('connection', (socket) => {
     }
   });
 
+  socket.on('session:start_guest_demo', (_data = {}, ack) => {
+    if (playerId && !isGuestDemo) {
+      if (typeof ack === 'function') {
+        ack({
+          ok: false,
+          error: 'Ești deja conectat în contul tău — poți adăuga boți direct într-o cameră privată!',
+        });
+      }
+      return;
+    }
+
+    const demoRateKey = `guest_demo_${socket.data?.clientIp || socket.id}`;
+    if (!socketGuard.canCreateRoom(demoRateKey)) {
+      if (typeof ack === 'function') {
+        ack({
+          ok: false,
+          error: 'Ai pornit prea multe meciuri demo într-un minut. Așteaptă câteva secunde!',
+        });
+      }
+      return;
+    }
+
+    if (isGuestDemo && playerId) {
+      roomManager.leaveRoom(playerId);
+    }
+
+    const guestId = `guest_${crypto.randomBytes(6).toString('hex')}`;
+    const res = roomManager.createGuestDemoMatch(guestId, socket.id);
+    if (!res.ok) {
+      if (typeof ack === 'function') ack({ ok: false, error: res.error });
+      return;
+    }
+
+    playerId = guestId;
+    verifiedDisplayName = 'Vizitator';
+    verifiedAvatarUrl = null;
+    latestAccessToken = '';
+    isGuestDemo = true;
+    totalGuestDemosStarted += 1;
+
+    if (typeof ack === 'function') {
+      ack({
+        ok: true,
+        appVersion: getCurrentVersionInfo().version,
+        guestUser: {
+          id: guestId,
+          displayName: 'Vizitator',
+          avatarUrl: null,
+          isGuest: true,
+          isAdmin: false,
+        },
+        room: roomManager.serializeRoomForPlayer(res.room, guestId),
+      });
+    }
+  });
+
   socket.on('rooms:list_public', (_data = {}, ack) => {
     if (typeof ack === 'function') {
       ack({
@@ -625,20 +702,28 @@ io.on('connection', (socket) => {
 
   socket.on('session:logout', (_data = {}, ack) => {
     if (playerId) {
-      removeOnlineSocket(playerId, socket.id);
-      const res = roomManager.leaveRoom(playerId);
-      if (res && !res.deleted && res.room) {
-        broadcastRoomState(res.code, res.abortedNotice || null);
+      if (isGuestDemo) {
+        roomManager.leaveRoom(playerId);
+      } else {
+        removeOnlineSocket(playerId, socket.id);
+        const res = roomManager.leaveRoom(playerId);
+        if (res && !res.deleted && res.room) {
+          broadcastRoomState(res.code, res.abortedNotice || null);
+        }
+        broadcastPublicRooms();
+        broadcastOnlineCount();
       }
-      broadcastPublicRooms();
-      broadcastOnlineCount();
     }
     playerId = null;
     verifiedDisplayName = null;
+    verifiedAvatarUrl = null;
+    latestAccessToken = '';
+    isGuestDemo = false;
     if (typeof ack === 'function') ack({ ok: true });
   });
 
   socket.on('room:create', (data = {}, ack) => {
+    if (isGuestDemo) return rejectGuestMultiplayer(ack);
     if (!playerId || !verifiedDisplayName) {
       if (typeof ack === 'function') {
         ack({ ok: false, error: 'Alege mai întâi numele tău de jucător.' });
@@ -677,6 +762,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('room:join', (data = {}, ack) => {
+    if (isGuestDemo) return rejectGuestMultiplayer(ack);
     if (!playerId || !verifiedDisplayName) {
       if (typeof ack === 'function') {
         ack({ ok: false, error: 'Alege mai întâi numele tău de jucător.' });
@@ -706,6 +792,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('room:quick_join', (_data = {}, ack) => {
+    if (isGuestDemo) return rejectGuestMultiplayer(ack);
     if (!playerId || !verifiedDisplayName) {
       if (typeof ack === 'function') {
         ack({ ok: false, error: 'Alege mai întâi numele tău de jucător.' });
@@ -745,6 +832,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('room:update_settings', (data = {}, ack) => {
+    if (isGuestDemo) return rejectGuestMultiplayer(ack);
     if (!playerId) {
       if (typeof ack === 'function') ack({ ok: false, error: 'Sesiune neautentificată.' });
       return;
@@ -795,6 +883,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('room:invite_friend', async (data = {}, ack) => {
+    if (isGuestDemo) return rejectGuestMultiplayer(ack);
     if (!playerId || !verifiedDisplayName) {
       if (typeof ack === 'function') ack({ ok: false, error: 'Sesiune neautentificată.' });
       return;
@@ -866,6 +955,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('room:add_bot', (_data = {}, ack) => {
+    if (isGuestDemo) return rejectGuestMultiplayer(ack);
     if (!playerId) {
       if (typeof ack === 'function') ack({ ok: false, error: 'Sesiune neautentificată.' });
       return;
@@ -881,6 +971,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('room:kick', (data = {}, ack) => {
+    if (isGuestDemo) return rejectGuestMultiplayer(ack);
     if (!playerId) {
       if (typeof ack === 'function') ack({ ok: false, error: 'Sesiune neautentificată.' });
       return;
@@ -902,6 +993,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('room:ready', (_data = {}, ack) => {
+    if (isGuestDemo) return rejectGuestMultiplayer(ack);
     if (!playerId) {
       if (typeof ack === 'function') ack({ ok: false, error: 'Sesiune neautentificată.' });
       return;
@@ -921,7 +1013,17 @@ io.on('connection', (socket) => {
       if (typeof ack === 'function') ack({ ok: true });
       return;
     }
+    const wasGuest = isGuestDemo;
     const res = roomManager.leaveRoom(playerId);
+    if (wasGuest) {
+      playerId = null;
+      verifiedDisplayName = null;
+      verifiedAvatarUrl = null;
+      latestAccessToken = '';
+      isGuestDemo = false;
+      if (typeof ack === 'function') ack({ ok: true });
+      return;
+    }
     if (res && !res.deleted && res.room) {
       broadcastRoomState(res.code, res.abortedNotice || null);
     }
@@ -930,6 +1032,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('room:return_to_lobby', (_data = {}, ack) => {
+    if (isGuestDemo) return rejectGuestMultiplayer(ack);
     if (!playerId) {
       if (typeof ack === 'function') ack({ ok: false, error: 'Sesiune invalidă.' });
       return;
@@ -1055,12 +1158,12 @@ io.on('connection', (socket) => {
     if (socket.data?.clientIp) {
       socketGuard.releaseConnection(socket.data.clientIp);
     }
-    if (playerId) {
+    if (playerId && !isGuestDemo) {
       removeOnlineSocket(playerId, socket.id);
       broadcastOnlineCount();
     }
     const res = roomManager.handleSocketDisconnect(socket.id);
-    if (res && res.room) {
+    if (res && res.room && !res.deleted) {
       broadcastRoomState(res.code);
     }
   });
