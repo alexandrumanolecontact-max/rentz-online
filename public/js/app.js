@@ -126,6 +126,7 @@ const state = {
   prevRentzBoard: null,
   prevRentzTurnPlayerId: null,
   lastDealtHandKey: '',
+  lastAnnouncedSubgameKey: '',
 };
 
 document.body.dataset.tableTheme = state.prefs.tableTheme;
@@ -229,6 +230,7 @@ const hudBlind = document.getElementById('hud-blind');
 const hudBanner = document.getElementById('hud-banner');
 const opponentsRing = document.getElementById('opponents-ring');
 const tableCenter = document.getElementById('table-center');
+const subgameAnnounceOverlay = document.getElementById('subgame-announce-overlay');
 const lastTrickBox = document.getElementById('last-trick-box');
 const mySeatBar = document.getElementById('my-seat-bar');
 const afkResumeBanner = document.getElementById('afk-resume-banner');
@@ -635,6 +637,8 @@ socket.on('room:emote', (payload) => {
 
 socket.on('room:kicked', (payload) => {
   state.room = null;
+  state.lastAnnouncedSubgameKey = '';
+  hideSubgameAnnouncement({ immediate: true });
   stopTurnTicker();
   syncMenuHeader();
   showScreen('menu');
@@ -647,6 +651,8 @@ function handleRoomState(room) {
     showToast(room.notice, false);
   }
   if (room.status === 'lobby') {
+    state.lastAnnouncedSubgameKey = '';
+    hideSubgameAnnouncement({ immediate: true });
     stopTurnTicker();
     clearAllCardAnimations();
     renderLobby(room);
@@ -875,6 +881,8 @@ async function performLogout() {
   state.user = null;
   state.accessToken = '';
   state.room = null;
+  state.lastAnnouncedSubgameKey = '';
+  hideSubgameAnnouncement({ immediate: true });
   btnOpenAdmin?.classList.add('hidden');
   modalAdminDashboard?.classList.add('hidden');
   showScreen('auth');
@@ -1637,8 +1645,135 @@ function renderGame(room) {
   }
 
   renderTableCenter(g, me);
+  syncSubgameAnnouncement(room, g);
   rentzPassRow.classList.toggle('hidden', Boolean(!g.canPassRentz || me?.isAfk));
   renderMyHand(g, me);
+}
+
+let subgameAnnounceTimer = null;
+let subgameAnnounceFadeTimer = null;
+let activeSubgameAnnounceKey = '';
+let activeSubgameAnnounceShownAt = 0;
+let activeSubgameAnnounceByAutomated = false;
+
+function hideSubgameAnnouncement({ immediate = false } = {}) {
+  clearTimeout(subgameAnnounceTimer);
+  subgameAnnounceTimer = null;
+  clearTimeout(subgameAnnounceFadeTimer);
+  subgameAnnounceFadeTimer = null;
+  activeSubgameAnnounceKey = '';
+  activeSubgameAnnounceShownAt = 0;
+  activeSubgameAnnounceByAutomated = false;
+
+  if (!subgameAnnounceOverlay) return;
+  if (immediate || subgameAnnounceOverlay.classList.contains('hidden')) {
+    subgameAnnounceOverlay.classList.add('hidden');
+    subgameAnnounceOverlay.classList.remove('is-leaving', 'has-card-below');
+    subgameAnnounceOverlay.innerHTML = '';
+    return;
+  }
+
+  subgameAnnounceOverlay.classList.add('is-leaving');
+  subgameAnnounceFadeTimer = setTimeout(() => {
+    subgameAnnounceFadeTimer = null;
+    subgameAnnounceOverlay.classList.add('hidden');
+    subgameAnnounceOverlay.classList.remove('is-leaving', 'has-card-below');
+    subgameAnnounceOverlay.innerHTML = '';
+  }, 240);
+}
+
+function getPlacedCardsCountInRound(g) {
+  if (!g) return 0;
+  if (g.phase === 'playing_tricks' || g.phase === 'trick_complete') {
+    const priorTricks = Math.max(0, (g.trickNumber || 1) - 1) * (g.players?.length || 0);
+    return priorTricks + (g.currentTrick?.length || 0);
+  }
+  if (g.phase === 'playing_rentz' && g.rentzBoard) {
+    let total = 0;
+    for (const suit of Object.keys(g.rentzBoard)) {
+      const track = g.rentzBoard[suit];
+      if (track && typeof track.low === 'number' && typeof track.high === 'number') {
+        total += Math.max(0, track.high - track.low + 1);
+      }
+    }
+    return total;
+  }
+  return 0;
+}
+
+function syncSubgameAnnouncement(room, g) {
+  if (!subgameAnnounceOverlay) return;
+  const isPlayPhase = g?.phase === 'playing_tricks' || g?.phase === 'playing_rentz';
+  if (!isPlayPhase || !g.currentSubgame) {
+    hideSubgameAnnouncement({ immediate: true });
+    return;
+  }
+
+  const placedCount = getPlacedCardsCountInRound(g);
+  const key = `${room.code}_${g.roundNumber}_${g.currentSubgame.id}_${g.isBlind ? 2 : 1}`;
+
+  if (placedCount > 0) {
+    if (activeSubgameAnnounceKey === key) {
+      // Dacă un bot/AFK a ales jocul și a pus instant prima carte (280ms), păstrăm scurt anunțul
+      // ridicat deasupra cărții (~1.9s) ca ceilalți să apuce să citească jocul ales; la jucători umani dispare imediat.
+      const elapsed = performance.now() - activeSubgameAnnounceShownAt;
+      if (activeSubgameAnnounceByAutomated && placedCount === 1 && elapsed < 1850) {
+        subgameAnnounceOverlay.classList.add('has-card-below');
+        clearTimeout(subgameAnnounceTimer);
+        subgameAnnounceTimer = setTimeout(() => {
+          hideSubgameAnnouncement({ immediate: false });
+        }, Math.max(250, 1850 - elapsed));
+      } else {
+        hideSubgameAnnouncement({ immediate: false });
+      }
+    } else if (activeSubgameAnnounceKey) {
+      hideSubgameAnnouncement({ immediate: true });
+    }
+    state.lastAnnouncedSubgameKey = key;
+    return;
+  }
+
+  if (state.lastAnnouncedSubgameKey === key) {
+    return;
+  }
+
+  state.lastAnnouncedSubgameKey = key;
+  clearTimeout(subgameAnnounceTimer);
+  clearTimeout(subgameAnnounceFadeTimer);
+
+  const sub = g.currentSubgame;
+  const chooser = g.players.find((p) => p.id === g.chooserId);
+  const isLastOfPlayer = chooser && (chooser.availableSubgames?.length || 0) === 0;
+  const kickerText = isLastOfPlayer
+    ? `Runda ${g.roundNumber} · Ultimul joc — ${chooser.nickname}`
+    : `Runda ${g.roundNumber} · ${chooser?.nickname || 'Jucător'} a ales`;
+  const scaledDesc = scaleSubgameDesc(sub.shortDesc || '', g.scoreMultiplier || 1);
+  const toneClass = sub.type === 'negative' ? 'is-neg' : 'is-pos';
+  const blindClass = g.isBlind ? ' is-blind' : '';
+  const modePillHtml = g.isBlind
+    ? '<span class="subgame-announce-pill blind">🔥 Pe Nevăzute ×2</span>'
+    : '<span class="subgame-announce-pill">Pe Văzute ×1</span>';
+
+  subgameAnnounceOverlay.innerHTML = `
+    <div class="subgame-announce-card ${toneClass}${blindClass}">
+      <div class="subgame-announce-kicker">${escapeHtml(kickerText)}</div>
+      <div class="subgame-announce-title">${escapeHtml(sub.name)}</div>
+      <div class="subgame-announce-meta">
+        <span class="subgame-announce-badge">${escapeHtml(sub.badge || '🃏')}</span>
+        <span class="subgame-announce-desc">${escapeHtml(scaledDesc)}</span>
+        ${modePillHtml}
+      </div>
+    </div>
+  `;
+  subgameAnnounceOverlay.classList.remove('hidden', 'is-leaving', 'has-card-below');
+
+  activeSubgameAnnounceKey = key;
+  activeSubgameAnnounceShownAt = performance.now();
+  activeSubgameAnnounceByAutomated = Boolean(chooser && (chooser.isBot || chooser.isAfk));
+
+  subgameAnnounceTimer = setTimeout(() => {
+    hideSubgameAnnouncement({ immediate: false });
+  }, 3600);
 }
 
 function scaleSubgameDesc(shortDesc, multiplier) {
@@ -2334,6 +2469,8 @@ document.getElementById('btn-leave-game').addEventListener('click', () => {
   }
   socket.emit('room:leave', {}, () => {
     state.room = null;
+    state.lastAnnouncedSubgameKey = '';
+    hideSubgameAnnouncement({ immediate: true });
     stopTurnTicker();
     clearAllCardAnimations();
     syncMenuHeader();

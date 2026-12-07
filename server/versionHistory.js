@@ -242,6 +242,12 @@ const SEEDED_COMMITS = [
     date: '2026-12-07T00:23:01+02:00',
     subject: 'Add Doar Totale x2 (1x Totale Plus + 1x Totale Minus, both 2x Blind) game mode',
   },
+  {
+    hash: '1af589d86c33e6924b95a3d95fc539766ea386d3',
+    shortHash: '1af589d',
+    date: '2026-12-07T08:58:42+02:00',
+    subject: 'Show blind rounds percentage alongside count in profile statistics',
+  },
 ];
 
 function formatVersionFromIndex(zeroBasedIndex) {
