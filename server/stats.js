@@ -105,7 +105,7 @@ async function getProfileStats({ accessToken }) {
   const { data: myRows, error: myErr } = await client
     .from('match_players')
     .select(
-      'match_id, place, final_score, is_winner, is_zero_winner, was_bot, blind_rounds_chosen, blind_net_points, king_of_hearts_taken, ten_of_clubs_taken, created_at'
+      'match_id, place, final_score, is_winner, is_zero_winner, was_bot, blind_rounds_chosen, blind_net_points, king_of_hearts_taken, ten_of_clubs_taken, created_at, matches(num_players, total_rounds)'
     )
     .eq('user_id', userId)
     .order('created_at', { ascending: false });
@@ -124,6 +124,7 @@ async function getProfileStats({ accessToken }) {
   let bestScore = null;
   let worstScore = null;
   let blindRoundsChosen = 0;
+  let totalOwnRounds = 0;
   let blindNetPoints = 0;
   let kingOfHeartsTaken = 0;
   let tenOfClubsTaken = 0;
@@ -136,10 +137,18 @@ async function getProfileStats({ accessToken }) {
     if (bestScore === null || r.final_score > bestScore) bestScore = r.final_score;
     if (worstScore === null || r.final_score < worstScore) worstScore = r.final_score;
     blindRoundsChosen += r.blind_rounds_chosen || 0;
+    const mMeta = Array.isArray(r.matches) ? r.matches[0] : r.matches;
+    const ownRoundsInMatch =
+      mMeta && mMeta.num_players > 0
+        ? Math.round(mMeta.total_rounds / mMeta.num_players)
+        : 9;
+    totalOwnRounds += ownRoundsInMatch;
     blindNetPoints += r.blind_net_points || 0;
     kingOfHeartsTaken += r.king_of_hearts_taken || 0;
     tenOfClubsTaken += r.ten_of_clubs_taken || 0;
   }
+  const blindRate =
+    totalOwnRounds > 0 ? Math.round((blindRoundsChosen / totalOwnRounds) * 100) : 0;
 
   // Calcul serie de victorii (curentă și maximă) — parcurgem cronologic de la cel mai vechi la cel mai nou
   const chronological = allEntries.slice().reverse();
@@ -337,6 +346,8 @@ async function getProfileStats({ accessToken }) {
       currentWinStreak,
       bestWinStreak,
       blindRoundsChosen,
+      totalOwnRounds,
+      blindRate,
       blindNetPoints,
       kingOfHeartsTaken,
       tenOfClubsTaken,
@@ -406,7 +417,7 @@ async function getPublicPlayerProfile({
     client
       .from('match_players')
       .select(
-        'match_id, place, final_score, is_winner, is_zero_winner, blind_rounds_chosen, blind_net_points, king_of_hearts_taken, ten_of_clubs_taken, created_at'
+        'match_id, place, final_score, is_winner, is_zero_winner, blind_rounds_chosen, blind_net_points, king_of_hearts_taken, ten_of_clubs_taken, created_at, matches(num_players, total_rounds)'
       )
       .eq('user_id', targetUserId)
       .order('created_at', { ascending: false }),
@@ -426,6 +437,7 @@ async function getPublicPlayerProfile({
   let totalScore = 0;
   let bestScore = null;
   let blindRoundsChosen = 0;
+  let totalOwnRounds = 0;
   let kingOfHeartsTaken = 0;
   let tenOfClubsTaken = 0;
 
@@ -436,9 +448,17 @@ async function getPublicPlayerProfile({
     totalScore += r.final_score;
     if (bestScore === null || r.final_score > bestScore) bestScore = r.final_score;
     blindRoundsChosen += r.blind_rounds_chosen || 0;
+    const mMeta = Array.isArray(r.matches) ? r.matches[0] : r.matches;
+    const ownRoundsInMatch =
+      mMeta && mMeta.num_players > 0
+        ? Math.round(mMeta.total_rounds / mMeta.num_players)
+        : 9;
+    totalOwnRounds += ownRoundsInMatch;
     kingOfHeartsTaken += r.king_of_hearts_taken || 0;
     tenOfClubsTaken += r.ten_of_clubs_taken || 0;
   }
+  const blindRate =
+    totalOwnRounds > 0 ? Math.round((blindRoundsChosen / totalOwnRounds) * 100) : 0;
 
   const chrono = entries.slice().reverse();
   let bestWinStreak = 0;
@@ -571,6 +591,8 @@ async function getPublicPlayerProfile({
       bestScore: bestScore ?? 0,
       bestWinStreak,
       blindRoundsChosen,
+      totalOwnRounds,
+      blindRate,
       kingOfHeartsTaken,
       tenOfClubsTaken,
     },

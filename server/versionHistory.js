@@ -236,6 +236,12 @@ const SEEDED_COMMITS = [
     date: '2026-12-07T00:11:56+02:00',
     subject: 'Enable full room settings configurator for Private Rooms',
   },
+  {
+    hash: 'a0660207e965e4db842980402d151b749b26206f',
+    shortHash: 'a066020',
+    date: '2026-12-07T00:23:01+02:00',
+    subject: 'Add Doar Totale x2 (1x Totale Plus + 1x Totale Minus, both 2x Blind) game mode',
+  },
 ];
 
 function formatVersionFromIndex(zeroBasedIndex) {
