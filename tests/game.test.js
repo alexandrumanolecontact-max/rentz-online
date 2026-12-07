@@ -1217,6 +1217,106 @@ async function runTests() {
   assert.strictEqual(rmGuest.getRoomByPlayer('guest_demo01'), null);
   assert.strictEqual(rmGuest.getAdminLiveSnapshot().guestDemosActive, 0);
 
+  console.log('22. Verificare generator SVG carti clasice personalizate (toate cele 48 de carti + spate R)...');
+  const fs = require('fs');
+  const path = require('path');
+  const cardsSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'cards.js'), 'utf8');
+  const prevDocument = global.document;
+  global.document = {
+    createElement(tag) {
+      const classes = new Set();
+      const attrs = {};
+      return {
+        tag,
+        dataset: {},
+        innerHTML: '',
+        _className: '',
+        get className() {
+          return this._className;
+        },
+        set className(v) {
+          this._className = v;
+          classes.clear();
+          String(v)
+            .split(/\s+/)
+            .filter(Boolean)
+            .forEach((c) => classes.add(c));
+        },
+        classList: {
+          add(c) {
+            classes.add(c);
+          },
+          contains(c) {
+            return classes.has(c);
+          },
+        },
+        setAttribute(k, v) {
+          attrs[k] = v;
+        },
+        getAttribute(k) {
+          return attrs[k];
+        },
+        addEventListener() {},
+      };
+    },
+  };
+  try {
+    const cardsMod = await import(
+      'data:text/javascript;base64,' + Buffer.from(cardsSource, 'utf8').toString('base64')
+    );
+    const allSuits = ['spades', 'hearts', 'clubs', 'diamonds'];
+    let verifiedCount = 0;
+    for (const s of allSuits) {
+      for (let v = 3; v <= 14; v++) {
+        const el = cardsMod.createCardElement(
+          {
+            id: `${s}_${v}`,
+            suit: s,
+            value: v,
+            label: cardsMod.getRankLabel(v),
+            symbol: cardsMod.getSuitSymbol(s),
+          },
+          { playable: true }
+        );
+        assert(!el.innerHTML.includes('undefined'), `undefined in ${s}_${v}`);
+        assert(!el.innerHTML.includes('NaN'), `NaN in ${s}_${v}`);
+        assert(!/\bid=/.test(el.innerHTML), `id SVG duplicabil in ${s}_${v}`);
+        const opens = (el.innerHTML.match(/<svg\b/g) || []).length;
+        const closes = (el.innerHTML.match(/<\/svg>/g) || []).length;
+        assert.strictEqual(opens, closes, `SVG neinchis corect in ${s}_${v}`);
+        if (v <= 10) {
+          const pipSvg = el.innerHTML.match(/<svg class="card-pip-svg"[\s\S]*?<\/svg>/)[0];
+          const pipCount = (pipSvg.match(/<g transform="translate\(/g) || []).length;
+          assert.strictEqual(pipCount, v, `Numar incorect de simboluri pip pentru ${s}_${v}: ${pipCount}`);
+          assert(el.classList.contains('is-number'));
+        } else if (v <= 13) {
+          assert(el.classList.contains('is-court'));
+        } else {
+          assert(el.classList.contains('is-ace'));
+        }
+        if (s === 'hearts' && v === 13) assert(el.classList.contains('card-signature-kh'));
+        if (s === 'clubs' && v === 10) assert(el.classList.contains('card-signature-10c'));
+        if (v === 10) assert(el.innerHTML.includes('is-ten'));
+        assert(el.getAttribute('aria-label'), `Lipseste aria-label pentru ${s}_${v}`);
+        verifiedCount += 1;
+      }
+    }
+    assert.strictEqual(verifiedCount, 48);
+    const backEl = cardsMod.createFaceDownCardElement();
+    assert(!backEl.innerHTML.includes('undefined') && !backEl.innerHTML.includes('NaN'));
+    assert(!/\bid=/.test(backEl.innerHTML), 'Spatele cartii nu trebuie sa foloseasca id-uri SVG duplicate');
+    assert.strictEqual(
+      (backEl.innerHTML.match(/<svg\b/g) || []).length,
+      (backEl.innerHTML.match(/<\/svg>/g) || []).length
+    );
+  } finally {
+    if (prevDocument === undefined) {
+      delete global.document;
+    } else {
+      global.document = prevDocument;
+    }
+  }
+
   io.close();
   await new Promise((resolve) => server.close(resolve));
 

@@ -266,6 +266,12 @@ const SEEDED_COMMITS = [
     date: '2026-12-07T14:57:17+02:00',
     subject: 'Compute blind rounds percentage exclusively from rounds with a seen/blind choice',
   },
+  {
+    hash: '421de99e36e9a11267cafc5d6e86b7b383e43d5c',
+    shortHash: '421de99',
+    date: '2026-12-07T15:37:13+02:00',
+    subject: 'Add Guest Demo mode (instant match with smart bots, no account required)',
+  },
 ];
 
 function formatVersionFromIndex(zeroBasedIndex) {
