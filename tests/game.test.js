@@ -1073,6 +1073,75 @@ async function runTests() {
   assert.strictEqual(tbGame.scoreMultiplier, 2, 'Al doilea joc (ultimul ramas) in totals_blind TREBUIE sa aiba multiplicator 2x!');
   tbGame.destroy();
 
+  console.log('19. Verificare mod Doar Rentz (rentz_only): 2x Rentz / jucator, clasic 400/200/100 (x1), reshuffle la capete...');
+  const rmRo = new RoomManager();
+  rmRo.createRoom('ro1', 'Ana', 's_ro1', '', null, {
+    isPublic: true,
+    gamePreset: 'rentz_only',
+    allowBlind: true, // In rentz_only, allowBlind se forteaza false (doar clasic x1: 400/200/100)
+  });
+  const roRoom = rmRo.getRoomByPlayer('ro1');
+  assert.strictEqual(roRoom.settings.gamePreset, 'rentz_only');
+  assert.strictEqual(roRoom.settings.allowBlind, false);
+
+  const roGame4 = new RentzGame(players, () => {}, () => {}, { gamePreset: 'rentz_only' });
+  assert.strictEqual(roGame4.totalRounds, 8, 'In 4 jucatori, Doar Rentz trebuie sa aiba exact 4 * 2 = 8 runde!');
+  assert.strictEqual(roGame4.isBlind, false);
+  assert.strictEqual(roGame4.scoreMultiplier, 1);
+  assert.strictEqual(roGame4.cardsRevealed, true);
+  assert.strictEqual(roGame4.currentSubgame.id, 'rentz');
+  assert(
+    roGame4.phase === 'playing_rentz' || roGame4.phase === 'checking_rentz_refusal',
+    'Runda 1 din Doar Rentz trebuie sa porneasca direct in playing_rentz sau checking_rentz_refusal!'
+  );
+  assert.strictEqual(
+    roGame4.availableSubgames['p1'].length,
+    1,
+    'Dupa pornirea primei runde a lui p1, trebuie sa ii mai ramana exact 1x Rentz (nu 0)!'
+  );
+  assert.strictEqual(roGame4.availableSubgames['p2'].length, 2);
+
+  // Verificam ca refuzul de capete (reshuffle) in Doar Rentz ramane direct pe Rentz clasic x1 si NU intra in choosing_subgame
+  roGame4.phase = 'checking_rentz_refusal';
+  roGame4.rentzRefusalCandidates = ['p2'];
+  roGame4.currentTurnPlayerId = 'p2';
+  const refRes = roGame4.decideRentzRefusal('p2', true);
+  assert.strictEqual(refRes.ok, true);
+  assert.strictEqual(roGame4.isBlind, false);
+  assert.strictEqual(roGame4.scoreMultiplier, 1);
+  assert.strictEqual(roGame4.currentSubgame.id, 'rentz');
+  assert(
+    roGame4.phase === 'playing_rentz' || roGame4.phase === 'checking_rentz_refusal',
+    'Dupa reshuffle in Doar Rentz, runda trebuie sa ramana direct pe Rentz!'
+  );
+  assert.strictEqual(roGame4.availableSubgames['p1'].length, 1);
+
+  // Verificam punctajul clasic 400 / 200 / 100 / 0 la final de runda
+  roGame4.finishRound({ p1: 400, p2: 200, p3: 100, p4: 0 }, 'Test Rentz Only R1');
+  assert.strictEqual(roGame4.scores['p1'], 400);
+  assert.strictEqual(roGame4.scores['p2'], 200);
+  assert.strictEqual(roGame4.scores['p3'], 100);
+  assert.strictEqual(roGame4.scores['p4'], 0);
+  roGame4.destroy();
+
+  const roGame3 = new RentzGame(players.slice(0, 3), () => {}, () => {}, {
+    gamePreset: 'rentz_only',
+  });
+  assert.strictEqual(roGame3.totalRounds, 6, 'In 3 jucatori, Doar Rentz trebuie sa aiba exact 3 * 2 = 6 runde!');
+  // Simulam toate cele 6 runde pana la game_over
+  for (let r = 1; r <= 6; r++) {
+    assert.strictEqual(roGame3.roundNumber, r);
+    assert.strictEqual(roGame3.currentSubgame.id, 'rentz');
+    assert.strictEqual(roGame3.scoreMultiplier, 1);
+    roGame3.finishRound({ p1: 400, p2: 200, p3: 100 }, `Test R${r}`);
+    if (r < 6) roGame3.startNextRound();
+  }
+  assert.strictEqual(roGame3.phase, 'game_over');
+  assert.strictEqual(roGame3.availableSubgames['p1'].length, 0);
+  assert.strictEqual(roGame3.availableSubgames['p2'].length, 0);
+  assert.strictEqual(roGame3.availableSubgames['p3'].length, 0);
+  roGame3.destroy();
+
   io.close();
   await new Promise((resolve) => server.close(resolve));
 

@@ -248,6 +248,12 @@ const SEEDED_COMMITS = [
     date: '2026-12-07T08:58:42+02:00',
     subject: 'Show blind rounds percentage alongside count in profile statistics',
   },
+  {
+    hash: '92163b42acde18a60e2c5ac2304b001926b8397f',
+    shortHash: '92163b4',
+    date: '2026-12-07T09:10:59+02:00',
+    subject: 'Display prominent subgame announcement overlay on table until first card or timeout',
+  },
 ];
 
 function formatVersionFromIndex(zeroBasedIndex) {

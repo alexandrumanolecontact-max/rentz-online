@@ -11,6 +11,7 @@ const {
   ALLOWED_GAME_PRESETS,
   SHORT_PRESET_SUBGAME_IDS,
   TOTALS_BLIND_PRESET_SUBGAME_IDS,
+  RENTZ_ONLY_ROUNDS_PER_PLAYER,
 } = require('./rulesConfig');
 const { createDeck, shuffleDeck, sortHand } = require('./deck');
 const {
@@ -47,10 +48,17 @@ class RentzGame {
     this.gamePreset = ALLOWED_GAME_PRESETS.includes(options?.gamePreset)
       ? options.gamePreset
       : 'full';
+    this.isRentzOnly = this.gamePreset === 'rentz_only';
     this.forceAllBlind = this.gamePreset === 'totals_blind';
-    this.allowBlind = this.forceAllBlind ? true : options?.allowBlind !== false;
+    this.allowBlind = this.isRentzOnly
+      ? false
+      : this.forceAllBlind
+      ? true
+      : options?.allowBlind !== false;
     this.subgamesList =
-      this.gamePreset === 'totals_blind'
+      this.isRentzOnly
+        ? SUBGAMES.filter((s) => s.id === 'rentz')
+        : this.gamePreset === 'totals_blind'
         ? SUBGAMES.filter((s) => TOTALS_BLIND_PRESET_SUBGAME_IDS.includes(s.id))
         : this.gamePreset === 'short'
         ? SUBGAMES.filter((s) => SHORT_PRESET_SUBGAME_IDS.includes(s.id))
@@ -59,7 +67,9 @@ class RentzGame {
     this.minRank = RENTZ_RULES.getMinRank(this.numPlayers);
     this.centerRank = RENTZ_RULES.getCenterRank(this.numPlayers);
     this.minCapeteForRefusal = RENTZ_RULES.getMinCapeteForRefusal(this.numPlayers);
-    this.totalRounds = this.numPlayers * this.subgamesList.length;
+    this.totalRounds = this.isRentzOnly
+      ? this.numPlayers * RENTZ_ONLY_ROUNDS_PER_PLAYER
+      : this.numPlayers * this.subgamesList.length;
     this.roundNumber = 0;
 
     this.scores = {};
@@ -71,7 +81,9 @@ class RentzGame {
     this.tenOfClubsTakenCount = {};
     for (const p of this.players) {
       this.scores[p.id] = 0;
-      this.availableSubgames[p.id] = this.subgamesList.map((s) => s.id);
+      this.availableSubgames[p.id] = this.isRentzOnly
+        ? Array.from({ length: RENTZ_ONLY_ROUNDS_PER_PLAYER }, () => 'rentz')
+        : this.subgamesList.map((s) => s.id);
       this.seatMeta[p.id] = {
         isBot: Boolean(p.isBot),
         isAfk: false,
@@ -582,6 +594,20 @@ class RentzGame {
     this.summaryContinueSet.clear();
 
     const chooserAvailable = this.availableSubgames[this.chooserId] || [];
+    // În modul „Doar Rentz”, fiecare rundă pornește direct pe Rentz clasic (×1: 400 / 200 / 100), păstrând regula de reshuffle la capete
+    if (this.isRentzOnly) {
+      this.isBlind = false;
+      this.scoreMultiplier = 1;
+      this.cardsRevealed = true;
+      this.phase = 'choosing_subgame';
+      this.chooseSubgame(this.chooserId, 'rentz', { automated: true });
+      if (this.phase !== 'checking_rentz_refusal') {
+        const centerLabel = RANK_LABELS[this.centerRank];
+        this.statusBanner = `★ Doar Rentz (${this.roundNumber}/${this.totalRounds}) — ${chooser.nickname} deschide! Fiecare culoare începe cu ${centerLabel}.`;
+      }
+      return;
+    }
+
     // Când jucătorul mai are de jucat un singur joc:
     // - în modul „totals_blind” ambele jocuri sunt obligatoriu Pe Nevăzute (×2)
     // - în celelalte moduri, ultimul joc rămas se joacă direct pe puncte normale (×1)
@@ -682,7 +708,8 @@ class RentzGame {
       this.recordManualAction(playerId);
     }
 
-    this.availableSubgames[playerId] = available.filter((id) => id !== subgameId);
+    const removeIdx = available.indexOf(subgameId);
+    this.availableSubgames[playerId] = available.filter((_id, idx) => idx !== removeIdx);
     this.currentSubgame = subgame;
     this.cardsRevealed = true;
     const chooser = this.getPlayerById(playerId);
@@ -857,6 +884,23 @@ class RentzGame {
 
       this.startRentzPlayPhase(
         `🔄 ${player.nickname} a cerut reshuffle (${capLabel})! Cărți noi — se joacă tot Rentz PE NEVĂZUTE (×2), deschidere cu ${centerLabel}!`
+      );
+      return { ok: true };
+    }
+
+    // CAZUL 1b: Modul „Doar Rentz” -> rămâne mereu Rentz clasic (400 / 200 / 100) după reshuffle
+    if (this.isRentzOnly) {
+      const nextCandidates = this.getOrderedCapeteCandidates();
+      if (nextCandidates.length > 0) {
+        this.rentzRefusalCandidates = nextCandidates;
+        this.enterRentzRefusalPhase(
+          `🔄 ${player.nickname} a cerut reshuffle (${capLabel})! Cărți noi împărțite — `
+        );
+        return { ok: true };
+      }
+
+      this.startRentzPlayPhase(
+        `🔄 ${player.nickname} a cerut reshuffle (${capLabel})! Cărți noi — se joacă Rentz (400/200/100), deschidere cu ${centerLabel}!`
       );
       return { ok: true };
     }
@@ -1500,6 +1544,7 @@ class RentzGame {
 
     return {
       phase: this.phase,
+      gamePreset: this.gamePreset,
       roundNumber: this.roundNumber,
       totalRounds: this.totalRounds,
       chooserId: this.chooserId,

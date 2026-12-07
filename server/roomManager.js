@@ -73,7 +73,12 @@ class RoomManager {
     const rawTurn = Number(opts.turnSeconds);
     const turnSeconds = ALLOWED_TURN_SECONDS.includes(rawTurn) ? rawTurn : 30;
     const gamePreset = ALLOWED_GAME_PRESETS.includes(opts.gamePreset) ? opts.gamePreset : 'full';
-    const allowBlind = gamePreset === 'totals_blind' ? true : opts.allowBlind !== false;
+    const allowBlind =
+      gamePreset === 'rentz_only'
+        ? false
+        : gamePreset === 'totals_blind'
+        ? true
+        : opts.allowBlind !== false;
     const roomName = this.sanitizeRoomName(opts.roomName, hostNickname);
 
     return {
@@ -418,12 +423,16 @@ class RoomManager {
         room.settings.gamePreset = nextPreset;
         if (nextPreset === 'totals_blind') {
           room.settings.allowBlind = true;
+        } else if (nextPreset === 'rentz_only') {
+          room.settings.allowBlind = false;
         }
         rulesChanged = true;
       }
     }
     if (room.settings.gamePreset === 'totals_blind') {
       room.settings.allowBlind = true;
+    } else if (room.settings.gamePreset === 'rentz_only') {
+      room.settings.allowBlind = false;
     }
 
     if (rulesChanged) {

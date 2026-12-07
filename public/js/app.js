@@ -1000,6 +1000,15 @@ function buildRoomRulesChipsHtml(settings = {}, minPlayers = 3, maxPlayers = 6) 
     `;
   }
 
+  if (settings.gamePreset === 'rentz_only') {
+    return `
+      <span class="room-rule-chip accent">${escapeHtml(playersLabel)}</span>
+      <span class="room-rule-chip">${turnIcon} ${turnSec}s / mutare</span>
+      <span class="room-rule-chip accent">★ Doar Rentz (2× / jucător)</span>
+      <span class="room-rule-chip">🏆 Clasic 400 / 200 / 100</span>
+    `;
+  }
+
   const blindLabel =
     settings.allowBlind !== false ? '🔥 Nevăzute ×2 Permis' : '👁️ Doar Pe Văzute (×1)';
   const presetLabel =
@@ -1105,7 +1114,10 @@ function syncPublicDraftModalUI() {
   }
   const allowBlindWrap = document.getElementById('cfg-allow-blind-wrap');
   if (allowBlindWrap) {
-    allowBlindWrap.classList.toggle('hidden', d.gamePreset === 'totals_blind');
+    allowBlindWrap.classList.toggle(
+      'hidden',
+      d.gamePreset === 'totals_blind' || d.gamePreset === 'rentz_only'
+    );
   }
 }
 
@@ -1145,10 +1157,13 @@ function initPublicConfiguratorPills() {
     btn.addEventListener('click', () => {
       const val = btn.getAttribute('data-val');
       state.publicDraft.gamePreset =
-        val === 'totals_blind' ? 'totals_blind' : val === 'short' ? 'short' : 'full';
-      if (state.publicDraft.gamePreset === 'totals_blind') {
-        state.publicDraft.allowBlind = true;
-      }
+        val === 'rentz_only'
+          ? 'rentz_only'
+          : val === 'totals_blind'
+          ? 'totals_blind'
+          : val === 'short'
+          ? 'short'
+          : 'full';
       syncPublicDraftModalUI();
     });
   });
@@ -1192,7 +1207,11 @@ formCreatePublicRoom?.addEventListener('submit', (e) => {
     requireFullRoom: state.publicDraft.maxPlayers > 3 ? state.publicDraft.requireFullRoom : false,
     turnSeconds: state.publicDraft.turnSeconds,
     allowBlind:
-      state.publicDraft.gamePreset === 'totals_blind' ? true : state.publicDraft.allowBlind,
+      state.publicDraft.gamePreset === 'rentz_only'
+        ? false
+        : state.publicDraft.gamePreset === 'totals_blind'
+        ? true
+        : state.publicDraft.allowBlind,
     gamePreset: state.publicDraft.gamePreset,
   };
   socket.emit('room:create', { options }, (res) => {
@@ -1743,14 +1762,19 @@ function syncSubgameAnnouncement(room, g) {
 
   const sub = g.currentSubgame;
   const chooser = g.players.find((p) => p.id === g.chooserId);
+  const isRentzOnly = g.gamePreset === 'rentz_only';
   const isLastOfPlayer = chooser && (chooser.availableSubgames?.length || 0) === 0;
-  const kickerText = isLastOfPlayer
+  const kickerText = isRentzOnly
+    ? `Runda ${g.roundNumber} / ${g.totalRounds} · ${chooser?.nickname || 'Jucător'} deschide`
+    : isLastOfPlayer
     ? `Runda ${g.roundNumber} · Ultimul joc — ${chooser.nickname}`
     : `Runda ${g.roundNumber} · ${chooser?.nickname || 'Jucător'} a ales`;
   const scaledDesc = scaleSubgameDesc(sub.shortDesc || '', g.scoreMultiplier || 1);
   const toneClass = sub.type === 'negative' ? 'is-neg' : 'is-pos';
   const blindClass = g.isBlind ? ' is-blind' : '';
-  const modePillHtml = g.isBlind
+  const modePillHtml = isRentzOnly
+    ? '<span class="subgame-announce-pill">Mod Clasic ×1</span>'
+    : g.isBlind
     ? '<span class="subgame-announce-pill blind">🔥 Pe Nevăzute ×2</span>'
     : '<span class="subgame-announce-pill">Pe Văzute ×1</span>';
 
@@ -1920,16 +1944,23 @@ function renderTableCenter(g, me) {
       const box = document.createElement('div');
       box.className = 'blind-mode-picker';
       const chooser = g.players.find((p) => p.id === g.chooserId);
-      const explainHtml = g.isBlind
+      const isRentzOnly = g.gamePreset === 'rentz_only';
+      const explainHtml = isRentzOnly
+        ? `Se joacă <strong>Rentz clasic (400 / 200 / 100 pct)</strong>. Dacă alegi să refuzi, se va da <strong>reshuffle la cărți</strong> și se joacă tot Rentz.`
+        : g.isBlind
         ? `Se joacă <strong>Rentz PE NEVĂZUTE (×2)</strong>. Dacă alegi să refuzi, se va da <strong>reshuffle la cărți</strong> și se va juca tot Rentz (×2).`
         : `Se joacă <strong>Rentz Pe Văzute (×1)</strong>. Dacă alegi să refuzi, se dă <strong>reshuffle la cărți</strong> și ${escapeHtml(
             chooser?.nickname || 'alegătorul'
           )} va putea alege din nou jocul (tot Pe Văzute).`;
 
-      const refuseTitle = g.isBlind
+      const refuseTitle = isRentzOnly
+        ? '🔄 Nu continua (Reshuffle Rentz)'
+        : g.isBlind
         ? '🔄 Nu continua (Reshuffle Rentz ×2)'
         : '🔄 Nu juca (Reshuffle & Schimbare Joc)';
-      const refuseDesc = g.isBlind
+      const refuseDesc = isRentzOnly
+        ? 'Se reîmpart cărțile pentru toți și se joacă din nou Rentz (400 / 200 / 100).'
+        : g.isBlind
         ? 'Se reîmpart cărțile pentru toți și rămâne tot Rentz la dublu.'
         : 'Se reîmpart cărțile, iar alegătorul poate păstra sau schimba jocul.';
 
@@ -2391,10 +2422,15 @@ function renderScoresModal(g) {
   const standingsRows = g.standings
     .map((s, idx) => {
       const p = g.players.find((pl) => pl.id === s.id);
-      const remChips = g.subgamesCatalog
-        .filter((sub) => p?.availableSubgames.includes(sub.id))
-        .map((sub) => `<span class="mini-chip">${escapeHtml(sub.badge)}</span>`)
-        .join(' ');
+      const remChips =
+        g.gamePreset === 'rentz_only'
+          ? (p?.availableSubgames?.length || 0) > 0
+            ? `<span class="mini-chip">★ ×${p.availableSubgames.length}</span>`
+            : ''
+          : g.subgamesCatalog
+              .filter((sub) => p?.availableSubgames.includes(sub.id))
+              .map((sub) => `<span class="mini-chip">${escapeHtml(sub.badge)}</span>`)
+              .join(' ');
       return `
         <tr>
           <td><span class="inline-user-cell">${idx + 1}. ${renderAvatarHtml(

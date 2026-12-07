@@ -210,7 +210,9 @@ const SHORT_PRESET_SUBGAME_IDS = [
 
 const TOTALS_BLIND_PRESET_SUBGAME_IDS = ['totals_minus', 'totals_plus'];
 
-const ALLOWED_GAME_PRESETS = ['full', 'short', 'totals_blind'];
+const RENTZ_ONLY_ROUNDS_PER_PLAYER = 2;
+
+const ALLOWED_GAME_PRESETS = ['full', 'short', 'totals_blind', 'rentz_only'];
 
 module.exports = {
   MIN_PLAYERS,
@@ -228,5 +230,6 @@ module.exports = {
   ALLOWED_EMOTES,
   SHORT_PRESET_SUBGAME_IDS,
   TOTALS_BLIND_PRESET_SUBGAME_IDS,
+  RENTZ_ONLY_ROUNDS_PER_PLAYER,
   ALLOWED_GAME_PRESETS,
 };
