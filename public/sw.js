@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rentz-pwa-v18';
+const CACHE_NAME = 'rentz-pwa-v19';
 const PRECACHE_URLS = [
   '/',
   '/css/styles.css',

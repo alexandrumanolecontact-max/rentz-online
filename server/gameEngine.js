@@ -76,6 +76,7 @@ class RentzGame {
     this.availableSubgames = {};
     this.seatMeta = {};
     this.blindRoundsChosen = {};
+    this.blindEligibleRounds = {};
     this.blindNetPoints = {};
     this.kingOfHeartsTakenCount = {};
     this.tenOfClubsTakenCount = {};
@@ -90,6 +91,7 @@ class RentzGame {
         consecutiveTimeouts: 0,
       };
       this.blindRoundsChosen[p.id] = 0;
+      this.blindEligibleRounds[p.id] = 0;
       this.blindNetPoints[p.id] = 0;
       this.kingOfHeartsTakenCount[p.id] = 0;
       this.tenOfClubsTakenCount[p.id] = 0;
@@ -108,6 +110,7 @@ class RentzGame {
     this.phase = 'deciding_blind';
     this.chooserId = this.players[0].id;
     this.isBlind = false;
+    this.roundHadBlindChoice = false;
     this.scoreMultiplier = 1;
     this.cardsRevealed = false;
     this.currentSubgame = null;
@@ -577,6 +580,7 @@ class RentzGame {
 
     this.currentSubgame = null;
     this.isBlind = false;
+    this.roundHadBlindChoice = false;
     this.scoreMultiplier = 1;
     this.cardsRevealed = false;
     this.trickNumber = 1;
@@ -648,6 +652,7 @@ class RentzGame {
     }
 
     this.phase = 'deciding_blind';
+    this.roundHadBlindChoice = true;
     this.statusBanner = `${chooser.nickname} alege modul rundei: Pe Văzute (×1) sau Pe Nevăzute (×2)...`;
     this.armSelectionTimer();
   }
@@ -1376,11 +1381,15 @@ class RentzGame {
       totalsAfter[p.id] = this.scores[p.id];
     }
 
-    if (this.isBlind && this.chooserId) {
-      this.blindRoundsChosen[this.chooserId] =
-        (this.blindRoundsChosen[this.chooserId] || 0) + 1;
-      this.blindNetPoints[this.chooserId] =
-        (this.blindNetPoints[this.chooserId] || 0) + (deltas[this.chooserId] || 0);
+    if (this.roundHadBlindChoice && this.chooserId) {
+      this.blindEligibleRounds[this.chooserId] =
+        (this.blindEligibleRounds[this.chooserId] || 0) + 1;
+      if (this.isBlind) {
+        this.blindRoundsChosen[this.chooserId] =
+          (this.blindRoundsChosen[this.chooserId] || 0) + 1;
+        this.blindNetPoints[this.chooserId] =
+          (this.blindNetPoints[this.chooserId] || 0) + (deltas[this.chooserId] || 0);
+      }
     }
 
     const chooser = this.getPlayerById(this.chooserId);
@@ -1476,6 +1485,7 @@ class RentzGame {
         isZeroWinner: Boolean(st.isZeroWinner),
         wasBot: Boolean(this.seatMeta[st.id]?.isBot),
         blindRoundsChosen: this.blindRoundsChosen[st.id] || 0,
+        blindEligibleRounds: this.blindEligibleRounds[st.id] || 0,
         blindNetPoints: this.blindNetPoints[st.id] || 0,
         kingOfHeartsTaken: this.kingOfHeartsTakenCount[st.id] || 0,
         tenOfClubsTaken: this.tenOfClubsTakenCount[st.id] || 0,

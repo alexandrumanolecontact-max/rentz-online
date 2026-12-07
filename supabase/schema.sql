@@ -154,6 +154,7 @@ create table if not exists public.match_players (
   is_zero_winner boolean not null default false,
   was_bot boolean not null default false,
   blind_rounds_chosen smallint not null default 0,
+  blind_eligible_rounds smallint,
   blind_net_points integer not null default 0,
   king_of_hearts_taken smallint not null default 0,
   ten_of_clubs_taken smallint not null default 0,
@@ -235,7 +236,7 @@ begin
     insert into public.match_players (
       match_id, user_id, display_name, place, final_score,
       is_winner, is_zero_winner, was_bot,
-      blind_rounds_chosen, blind_net_points, king_of_hearts_taken, ten_of_clubs_taken
+      blind_rounds_chosen, blind_eligible_rounds, blind_net_points, king_of_hearts_taken, ten_of_clubs_taken
     )
     values (
       v_match_id,
@@ -247,6 +248,11 @@ begin
       coalesce((v_item->>'is_zero_winner')::boolean, false),
       coalesce((v_item->>'was_bot')::boolean, false),
       coalesce((v_item->>'blind_rounds_chosen')::smallint, 0),
+      case
+        when v_item ? 'blind_eligible_rounds' and nullif(v_item->>'blind_eligible_rounds', '') is not null
+          then greatest(0, (v_item->>'blind_eligible_rounds')::integer)::smallint
+        else null
+      end,
       coalesce((v_item->>'blind_net_points')::integer, 0),
       coalesce((v_item->>'king_of_hearts_taken')::smallint, 0),
       coalesce((v_item->>'ten_of_clubs_taken')::smallint, 0)

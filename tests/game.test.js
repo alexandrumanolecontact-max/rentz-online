@@ -1140,7 +1140,44 @@ async function runTests() {
   assert.strictEqual(roGame3.availableSubgames['p1'].length, 0);
   assert.strictEqual(roGame3.availableSubgames['p2'].length, 0);
   assert.strictEqual(roGame3.availableSubgames['p3'].length, 0);
+  assert.strictEqual(roGame3.blindEligibleRounds['p1'], 0, 'In Doar Rentz nu exista alegere vazute/nevazute!');
   roGame3.destroy();
+
+  console.log('20. Verificare procent runde Pe Nevazute (exclusiv rundele unde jucatorul are de ales, fara ultima runda automata)...');
+  const { computeBlindEligibleForRow, computeBlindRate } = require('../server/stats');
+  assert.strictEqual(computeBlindEligibleForRow({ matches: { num_players: 5, total_rounds: 45 } }), 8);
+  assert.strictEqual(computeBlindEligibleForRow({ matches: { num_players: 3, total_rounds: 15 } }), 4);
+  assert.strictEqual(computeBlindEligibleForRow({ matches: { num_players: 3, total_rounds: 6 } }), 0);
+  assert.strictEqual(computeBlindEligibleForRow({ blind_eligible_rounds: 0, matches: { num_players: 4, total_rounds: 36 } }), 0);
+  assert.strictEqual(computeBlindRate(8, 8), 100);
+  assert.strictEqual(computeBlindRate(12, 12), 100);
+  assert.strictEqual(computeBlindRate(23, 24), 96);
+  assert.strictEqual(computeBlindRate(0, 0), 0);
+
+  // Simulare meci Scurt (5 jocuri/jucator) in 3 jucatori unde p1 alege MEREU Pe Nevazute (4/4 la alegere + a 5-a automata x1)
+  const brGame = new RentzGame(players.slice(0, 3), () => {}, () => {}, { gamePreset: 'short', allowBlind: true });
+  for (let r = 1; r <= brGame.totalRounds; r++) {
+    const cid = brGame.chooserId;
+    if (brGame.phase === 'deciding_blind') {
+      // p1 alege mereu Nevazute, p2 alege mereu Vazute, p3 alterneaza
+      const pickBlind = cid === 'p1' ? true : cid === 'p2' ? false : r % 2 === 1;
+      brGame.chooseBlindMode(cid, pickBlind);
+      const nextSub = brGame.availableSubgames[cid][0];
+      brGame.chooseSubgame(cid, nextSub);
+    }
+    brGame.finishRound({ p1: 10, p2: 0, p3: 0 }, `BR R${r}`);
+    if (r < brGame.totalRounds) brGame.startNextRound();
+  }
+  const brSummary = brGame.buildMatchEndSummary();
+  const p1Sum = brSummary.players.find((p) => p.userId === 'p1');
+  const p2Sum = brSummary.players.find((p) => p.userId === 'p2');
+  assert.strictEqual(p1Sum.blindEligibleRounds, 4, 'Ultima runda automata (a 5-a) NU trebuie numarata la runde eligibile!');
+  assert.strictEqual(p1Sum.blindRoundsChosen, 4);
+  assert.strictEqual(computeBlindRate(p1Sum.blindRoundsChosen, p1Sum.blindEligibleRounds), 100, 'Cand alegi mereu Nevazute trebuie sa ai 100%!');
+  assert.strictEqual(p2Sum.blindEligibleRounds, 4);
+  assert.strictEqual(p2Sum.blindRoundsChosen, 0);
+  assert.strictEqual(computeBlindRate(p2Sum.blindRoundsChosen, p2Sum.blindEligibleRounds), 0);
+  brGame.destroy();
 
   io.close();
   await new Promise((resolve) => server.close(resolve));

@@ -2685,7 +2685,7 @@ function renderProfileStatsTab() {
           <h4 class="settings-section-title">🎲 Curaj „Pe Nevăzute (×2)”</h4>
           <p class="settings-hint">
             Ai ales <strong>${o.blindRoundsChosen} (${o.blindRate ?? 0}%)</strong> runde Pe Nevăzute${
-      o.totalOwnRounds ? ` din ${o.totalOwnRounds} runde` : ''
+      o.blindEligibleRounds ? ` din ${o.blindEligibleRounds} la alegere` : ''
     }, cu un bilanț net în acele runde de
             <strong>${formatSigned(o.blindNetPoints)} pct</strong>.
           </p>
@@ -4010,7 +4010,7 @@ async function openPublicPlayerProfileModal(targetUserId) {
         <div class="kpi-card">
           <span class="kpi-label">Runde Pe Nevăzute</span>
           <span class="kpi-value">${o.blindRoundsChosen} (${o.blindRate ?? 0}%)</span>
-          <span class="kpi-sub">Din ${o.totalOwnRounds ?? 0} runde ale jucătorului</span>
+          <span class="kpi-sub">Din ${o.blindEligibleRounds ?? 0} runde la alegere</span>
         </div>
         <div class="kpi-card">
           <span class="kpi-label">10♣ vs K♥</span>

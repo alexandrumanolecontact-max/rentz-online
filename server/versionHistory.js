@@ -254,6 +254,12 @@ const SEEDED_COMMITS = [
     date: '2026-12-07T09:10:59+02:00',
     subject: 'Display prominent subgame announcement overlay on table until first card or timeout',
   },
+  {
+    hash: '948e405af502fd84cd447a1774f6cec70067b572',
+    shortHash: '948e405',
+    date: '2026-12-07T14:34:29+02:00',
+    subject: 'Add Doar Rentz game mode (2x/player, classic 400/200/100 scoring, capete reshuffle)',
+  },
 ];
 
 function formatVersionFromIndex(zeroBasedIndex) {
