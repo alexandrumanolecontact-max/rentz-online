@@ -2497,6 +2497,7 @@ function renderMyHand(g, me) {
 
   // Dacă suntem înainte de dezvăluirea cărților (alegere Pe Văzute / Pe Nevăzute), afișăm cărțile cu fața în jos
   if (!g.cardsRevealed && g.hiddenHandCount > 0) {
+    myHandContainer.dataset.handCount = String(g.hiddenHandCount);
     doubleTapHint?.classList.add('hidden');
     const hiddenDealKey = `hidden_${g.roundNumber}_${g.hiddenHandCount}`;
     const animateDeal =
@@ -2531,6 +2532,7 @@ function renderMyHand(g, me) {
   );
 
   const sortedHand = sortCardsByUserPref(g.myHand || []);
+  myHandContainer.dataset.handCount = String(sortedHand.length);
   const fullHandSignature =
     sortedHand.length === 8
       ? `open_${g.roundNumber}_${sortedHand.map((c) => c.id).join(',')}`

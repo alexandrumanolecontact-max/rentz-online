@@ -272,6 +272,12 @@ const SEEDED_COMMITS = [
     date: '2026-12-07T15:37:13+02:00',
     subject: 'Add Guest Demo mode (instant match with smart bots, no account required)',
   },
+  {
+    hash: '522ddfaf95447aec777dea648c6ac86627e2c2ad',
+    shortHash: '522ddfa',
+    date: '2026-12-07T15:56:34+02:00',
+    subject: 'Redesign playing cards with custom classic SVG pips, royal court art, and luxury backs',
+  },
 ];
 
 function formatVersionFromIndex(zeroBasedIndex) {

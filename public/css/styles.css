@@ -14,20 +14,20 @@
   --amber: #f2a93b;
   --text-main: #f3f7f5;
   --text-muted: #9cb4aa;
-  --card-bg: #faf6eb;
-  --card-paper-hi: #fffef9;
-  --card-paper-mid: #f8f3e4;
-  --card-paper-lo: #ede5cf;
-  --card-court-bg: #f4ead2;
-  --card-red: #b61c2d;
-  --card-black: #151c24;
-  --card-gold: #c69a3c;
-  --card-gold-bright: #f2d282;
-  --card-gold-deep: #8b6720;
-  --card-accent-emerald: #1c8559;
-  --card-back-top: #154935;
-  --card-back-bot: #0a261b;
-  --card-back-foil: #e8c46c;
+  --card-bg: #ffffff;
+  --card-paper-hi: #ffffff;
+  --card-paper-mid: #f9fafc;
+  --card-paper-lo: #eef1f5;
+  --card-red: #d41c24;
+  --card-black: #11151c;
+  --bc-red: #d41c24;
+  --bc-blue: #1a4b9c;
+  --bc-gold: #e6b229;
+  --bc-skin: #fae0c0;
+  --bc-ink: #141820;
+  --card-back-top: #c21b25;
+  --card-back-bot: #911018;
+  --card-back-foil: #ffffff;
   --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.55);
   --radius-lg: 18px;
   --radius-md: 12px;
@@ -999,9 +999,9 @@ body[data-table-theme='royal'] .felt-table-wrapper {
 }
 
 body[data-table-theme='royal'] .playing-card.card-back {
-  --card-back-top: #1d4270;
-  --card-back-bot: #0c1f38;
-  --card-back-foil: #ebd089;
+  --card-back-top: #c21b25;
+  --card-back-bot: #911018;
+  --card-back-foil: #ffffff;
 }
 
 body[data-table-theme='burgundy'] .felt-table-wrapper {
@@ -1009,9 +1009,9 @@ body[data-table-theme='burgundy'] .felt-table-wrapper {
 }
 
 body[data-table-theme='burgundy'] .playing-card.card-back {
-  --card-back-top: #631e30;
-  --card-back-bot: #2e0b14;
-  --card-back-foil: #f0cf80;
+  --card-back-top: #1b4e9e;
+  --card-back-bot: #10316e;
+  --card-back-foil: #ffffff;
 }
 
 body[data-table-theme='noir'] .felt-table-wrapper {
@@ -1019,9 +1019,9 @@ body[data-table-theme='noir'] .felt-table-wrapper {
 }
 
 body[data-table-theme='noir'] .playing-card.card-back {
-  --card-back-top: #2c3239;
-  --card-back-bot: #121519;
-  --card-back-foil: #e6c675;
+  --card-back-top: #b81a24;
+  --card-back-bot: #7d0f17;
+  --card-back-foil: #f7f9fc;
 }
 
 /* Adversari în partea de sus / lateral */
@@ -1540,15 +1540,15 @@ body[data-table-theme='noir'] .playing-card.card-back {
 }
 
 .rentz-slot.placed {
-  background: linear-gradient(155deg, var(--card-paper-hi) 0%, var(--card-paper-mid) 62%, var(--card-paper-lo) 100%);
-  border: 1px solid #cbbda0;
-  font-family: 'Playfair Display', Georgia, serif;
-  font-variant-numeric: lining-nums;
-  font-weight: 800;
-  font-size: 0.9rem;
+  background: linear-gradient(155deg, var(--card-paper-hi) 0%, var(--card-paper-mid) 68%, var(--card-paper-lo) 100%);
+  border: 1px solid #cbd2dc;
+  font-family: 'Oswald', 'Outfit', sans-serif;
+  font-weight: 700;
+  font-size: 0.92rem;
+  letter-spacing: 0.01em;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.92),
-    inset 0 -1px 1px rgba(122, 98, 54, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 1px rgba(15, 23, 38, 0.08),
     0 3px 8px rgba(0, 0, 0, 0.38);
 }
 
@@ -1566,86 +1566,31 @@ body[data-table-theme='noir'] .playing-card.card-back {
   line-height: 1;
 }
 
-/* Cărți de joc — Ediție Clasică Personalizată Rentz Online */
+/* Cărți de joc — Stil Poker Clasic / Bicycle Standard */
 .playing-card {
   width: 78px;
   height: 112px;
-  background-color: var(--card-paper-mid);
-  background-image:
-    repeating-linear-gradient(
-      0deg,
-      rgba(140, 118, 76, 0.024) 0px,
-      rgba(140, 118, 76, 0.024) 1px,
-      transparent 1px,
-      transparent 3px
-    ),
-    repeating-linear-gradient(
-      90deg,
-      rgba(140, 118, 76, 0.02) 0px,
-      rgba(140, 118, 76, 0.02) 1px,
-      transparent 1px,
-      transparent 3px
-    ),
-    linear-gradient(
-      152deg,
-      var(--card-paper-hi) 0%,
-      var(--card-paper-mid) 58%,
-      var(--card-paper-lo) 100%
-    );
-  border-radius: 10px;
-  border: 1px solid #c9bc9f;
+  background-color: var(--card-paper-hi);
+  background-image: linear-gradient(
+    158deg,
+    var(--card-paper-hi) 0%,
+    var(--card-paper-mid) 66%,
+    var(--card-paper-lo) 100%
+  );
+  border-radius: 9px;
+  border: 1px solid #cfd6df;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    inset 0 -1.5px 2.5px rgba(122, 98, 54, 0.18),
-    0 2px 4px rgba(0, 0, 0, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -1px 2px rgba(17, 25, 38, 0.09),
+    0 2px 4px rgba(0, 0, 0, 0.24),
     0 8px 18px rgba(0, 0, 0, 0.42);
   padding: 0;
   display: block;
   position: relative;
+  z-index: 1;
+  isolation: isolate;
   overflow: hidden;
   transition: transform 0.14s ease, box-shadow 0.14s ease, opacity 0.14s ease;
-}
-
-.card-linen-frame {
-  position: absolute;
-  inset: 2.5px;
-  border-radius: 7.5px;
-  border: 0.75px solid rgba(182, 148, 76, 0.28);
-  pointer-events: none;
-  z-index: 1;
-}
-
-.playing-card.is-court .card-linen-frame,
-.playing-card.is-ace .card-linen-frame {
-  border-color: rgba(182, 148, 76, 0.48);
-}
-
-/* Accente discrete de colecție pentru cele 2 cărți emblematice din Rentz */
-.playing-card.card-signature-kh {
-  --card-court-bg: #f8e9e4;
-  border-color: #c8a26a;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    inset 0 0 10px rgba(182, 28, 45, 0.1),
-    0 2px 4px rgba(0, 0, 0, 0.26),
-    0 8px 18px rgba(0, 0, 0, 0.44);
-}
-
-.playing-card.card-signature-kh .card-linen-frame {
-  border-color: rgba(182, 28, 45, 0.34);
-}
-
-.playing-card.card-signature-10c {
-  border-color: #9cb8a5;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    inset 0 0 10px rgba(28, 133, 89, 0.1),
-    0 2px 4px rgba(0, 0, 0, 0.26),
-    0 8px 18px rgba(0, 0, 0, 0.44);
-}
-
-.playing-card.card-signature-10c .card-linen-frame {
-  border-color: rgba(28, 133, 89, 0.38);
 }
 
 .playing-card.red {
@@ -1656,28 +1601,28 @@ body[data-table-theme='noir'] .playing-card.card-back {
   color: var(--card-black);
 }
 
-/* Spate clasic de cazino cu ramă fildeș autentică și folie aurie adaptată temei */
+/* Spate clasic de poker Bicycle (margine albă curată + roșu crimson / albastru cobalt) */
 .playing-card.card-back {
-  background: linear-gradient(155deg, #fffdf7 0%, #f1ead9 100%);
-  border: 1px solid #c9bc9f;
+  background: linear-gradient(155deg, #ffffff 0%, #f1f4f8 100%);
+  border: 1px solid #cbd2dc;
   padding: 3.5px;
   display: flex;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
     0 6px 16px rgba(0, 0, 0, 0.44);
 }
 
 .card-back-inner {
   width: 100%;
   height: 100%;
-  border-radius: 6.5px;
+  border-radius: 5.5px;
   overflow: hidden;
   background: radial-gradient(
-    ellipse at 50% 42%,
+    ellipse at 50% 44%,
     var(--card-back-top) 0%,
-    var(--card-back-bot) 88%
+    var(--card-back-bot) 92%
   );
-  box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.45);
+  box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.35);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1696,36 +1641,34 @@ body[data-table-theme='noir'] .playing-card.card-back {
   align-items: center;
   justify-content: flex-start;
   line-height: 1;
-  width: 16px;
+  width: 15.5px;
   gap: 1.5px;
   z-index: 3;
   pointer-events: none;
 }
 
 .card-corner.top {
-  top: 5px;
-  left: 3.5px;
+  top: 4.5px;
+  left: 3px;
 }
 
 .card-corner.bottom {
-  bottom: 5px;
-  right: 3.5px;
+  bottom: 4.5px;
+  right: 3px;
   transform: rotate(180deg);
 }
 
 .card-rank {
-  font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
-  font-variant-numeric: lining-nums;
-  font-size: 0.98rem;
-  font-weight: 800;
-  line-height: 0.96;
-  letter-spacing: -0.02em;
+  font-family: 'Oswald', 'Outfit', system-ui, sans-serif;
+  font-size: 1.04rem;
+  font-weight: 700;
+  line-height: 0.95;
+  letter-spacing: -0.01em;
 }
 
 .card-rank.is-ten {
-  font-size: 0.86rem;
-  letter-spacing: -0.1em;
-  transform: translateX(-0.5px);
+  font-size: 0.96rem;
+  letter-spacing: -0.08em;
 }
 
 .card-suit-sm {
@@ -1742,13 +1685,13 @@ body[data-table-theme='noir'] .playing-card.card-back {
   display: block;
 }
 
-/* Scena centrală de artă (pip-uri franceze clasice / Ași / Figuri J-Q-K) */
+/* Scena centrală de poker (pip-uri standard Bicycle / Ași / Figuri 4-culori J-Q-K) */
 .card-art-stage {
   position: absolute;
   top: 7px;
   bottom: 7px;
-  left: 19px;
-  right: 19px;
+  left: 18px;
+  right: 18px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1782,8 +1725,8 @@ body[data-table-theme='noir'] .playing-card.card-back {
 }
 
 .card-mobile-emblem {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1793,7 +1736,6 @@ body[data-table-theme='noir'] .playing-card.card-back {
   width: 100%;
   height: 100%;
   display: block;
-  filter: drop-shadow(0 1px 0.8px rgba(0, 0, 0, 0.12));
 }
 
 /* Zona Jucătorului Meu (Jos) */
@@ -2297,7 +2239,10 @@ body[data-table-theme='noir'] .playing-card.card-back {
     width: 56px;
     height: 82px;
     padding: 0;
-    border-radius: 8px;
+    border-radius: 7.5px;
+    position: relative;
+    z-index: 1;
+    isolation: isolate;
   }
 
   #screen-game .playing-card.card-back {
@@ -2305,12 +2250,7 @@ body[data-table-theme='noir'] .playing-card.card-back {
   }
 
   #screen-game .card-back-inner {
-    border-radius: 5px;
-  }
-
-  #screen-game .card-linen-frame {
-    inset: 2px;
-    border-radius: 6px;
+    border-radius: 4.5px;
   }
 
   #screen-game .played-card-slot .playing-card {
@@ -2320,27 +2260,27 @@ body[data-table-theme='noir'] .playing-card.card-back {
   }
 
   #screen-game .card-corner {
-    width: 14px;
+    width: 13.5px;
     gap: 1px;
   }
 
   #screen-game .card-corner.top {
-    top: 3.5px;
+    top: 3px;
     left: 2px;
   }
 
   #screen-game .card-corner.bottom {
-    bottom: 3.5px;
+    bottom: 3px;
     right: 2px;
   }
 
   #screen-game .card-rank {
-    font-size: 0.8rem;
+    font-size: 0.88rem;
   }
 
   #screen-game .card-rank.is-ten {
-    font-size: 0.71rem;
-    letter-spacing: -0.11em;
+    font-size: 0.78rem;
+    letter-spacing: -0.09em;
   }
 
   #screen-game .card-suit-sm {
@@ -2348,8 +2288,8 @@ body[data-table-theme='noir'] .playing-card.card-back {
     height: 9.5px;
   }
 
-  /* Pe telefon, cărțile cu numere (3–10) folosesc emblema centrală sculptată (fără aglomerare),
-     iar Așii și figurile (J, Q, K) își păstrează ilustrația regală clară */
+  /* Pe telefon, cărțile cu numere (3–10) folosesc simbolul mare stil Jumbo Poker,
+     iar Așii și figurile Bicycle (J, Q, K) își păstrează ilustrația clară */
   #screen-game .card-pip-field {
     display: none;
   }
@@ -2359,10 +2299,17 @@ body[data-table-theme='noir'] .playing-card.card-back {
   }
 
   #screen-game .card-art-stage {
-    top: 6px;
-    bottom: 6px;
-    left: 14.5px;
-    right: 14.5px;
+    top: 5.5px;
+    bottom: 5.5px;
+    left: 13.5px;
+    right: 13.5px;
+  }
+
+  #screen-game .playing-card.is-ace .card-art-stage {
+    top: 9px;
+    bottom: 9px;
+    left: 10.5px;
+    right: 10.5px;
   }
 
   #screen-game .playing-card.is-number .card-art-stage {
@@ -2370,20 +2317,27 @@ body[data-table-theme='noir'] .playing-card.card-back {
   }
 
   #screen-game .card-mobile-emblem {
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
   }
 
   #screen-game .played-card-slot .card-mobile-emblem {
-    width: 19px;
-    height: 19px;
+    width: 20px;
+    height: 20px;
   }
 
   #screen-game .played-card-slot .card-art-stage {
-    top: 5px;
-    bottom: 5px;
-    left: 13px;
-    right: 13px;
+    top: 4.5px;
+    bottom: 4.5px;
+    left: 12px;
+    right: 12px;
+  }
+
+  #screen-game .played-card-slot .playing-card.is-ace .card-art-stage {
+    top: 8px;
+    bottom: 8px;
+    left: 9.5px;
+    right: 9.5px;
   }
 
   #screen-game .my-hand {
@@ -2398,11 +2352,33 @@ body[data-table-theme='noir'] .playing-card.card-back {
 
   #screen-game .my-hand .playing-card {
     flex-shrink: 0;
+    position: relative;
+    z-index: 1;
+    isolation: isolate;
   }
 
+  /* Suprapunere inteligentă în funcție de câte cărți mai ai în mână:
+     8 cărți = evantai compact, 7 cărți = ușor aerisit, <=6 cărți = FĂRĂ suprapunere! */
   #screen-game .my-hand .playing-card + .playing-card {
     margin-left: -12px;
     box-shadow: -3px 0 8px rgba(0, 0, 0, 0.38), 0 6px 14px rgba(0, 0, 0, 0.36);
+  }
+
+  #screen-game .my-hand[data-hand-count='7'] .playing-card + .playing-card {
+    margin-left: -5px;
+  }
+
+  #screen-game .my-hand[data-hand-count='6'] .playing-card + .playing-card {
+    margin-left: 2px;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.36);
+  }
+
+  #screen-game .my-hand[data-hand-count='5'] .playing-card + .playing-card,
+  #screen-game .my-hand[data-hand-count='4'] .playing-card + .playing-card,
+  #screen-game .my-hand[data-hand-count='3'] .playing-card + .playing-card,
+  #screen-game .my-hand[data-hand-count='2'] .playing-card + .playing-card {
+    margin-left: 5px;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.36);
   }
 
   /* Pe telefon cărțile din evantai se suprapun: cărțile indisponibile rămân 100% opace (fără transparență alpha)
@@ -2411,26 +2387,22 @@ body[data-table-theme='noir'] .playing-card.card-back {
     opacity: 1;
     filter: none;
     background-image: none;
-    background-color: #7d807a;
-    border-color: #555954;
-    --card-paper-hi: #878982;
-    --card-court-bg: #71736c;
-    --card-gold: #6a6350;
-    --card-gold-bright: #8a836f;
-    --card-gold-deep: #4e4a3d;
-    --card-accent-emerald: #445e52;
-  }
-
-  #screen-game .my-hand .playing-card.disabled-card .card-linen-frame {
-    border-color: rgba(58, 62, 57, 0.45);
+    background-color: #848b93;
+    border-color: #555c65;
+    --card-paper-hi: #8a9199;
+    --bc-red: #802329;
+    --bc-blue: #27436e;
+    --bc-gold: #8a7234;
+    --bc-skin: #8d8274;
+    --bc-ink: #1e232a;
   }
 
   #screen-game .my-hand .playing-card.disabled-card.black {
-    color: #23272c;
+    color: #1e232a;
   }
 
   #screen-game .my-hand .playing-card.disabled-card.red {
-    color: #75232b;
+    color: #802329;
   }
 
   #screen-game .my-hand .playing-card.playable {
@@ -2443,7 +2415,7 @@ body[data-table-theme='noir'] .playing-card.card-back {
 
   #screen-game .my-hand .playing-card.selected-confirm {
     transform: translateY(-14px) scale(1.04);
-    z-index: 6;
+    z-index: 20;
     box-shadow: 0 0 0 3px rgba(247, 214, 131, 0.38), 0 14px 28px rgba(0, 0, 0, 0.55);
   }
 
@@ -2473,11 +2445,11 @@ body[data-table-theme='noir'] .playing-card.card-back {
   }
 
   #screen-game .played-card-slot .card-rank {
-    font-size: 0.72rem;
+    font-size: 0.78rem;
   }
 
   #screen-game .played-card-slot .card-rank.is-ten {
-    font-size: 0.64rem;
+    font-size: 0.7rem;
   }
 
   #screen-game .played-card-slot .card-suit-sm {
@@ -2486,14 +2458,35 @@ body[data-table-theme='noir'] .playing-card.card-back {
   }
 
   #screen-game .played-card-slot .card-mobile-emblem {
-    width: 16.5px;
-    height: 16.5px;
+    width: 17.5px;
+    height: 17.5px;
+  }
+
+  #screen-game .played-card-slot .card-art-stage {
+    left: 10.5px;
+    right: 10.5px;
+  }
+
+  #screen-game .my-hand[data-hand-count='7'] .playing-card + .playing-card {
+    margin-left: -8px;
+  }
+
+  #screen-game .my-hand[data-hand-count='6'] .playing-card + .playing-card {
+    margin-left: 0;
   }
 }
 
 @media (max-width: 375px) {
   #screen-game .my-hand .playing-card + .playing-card {
     margin-left: -16px;
+  }
+
+  #screen-game .my-hand[data-hand-count='7'] .playing-card + .playing-card {
+    margin-left: -10px;
+  }
+
+  #screen-game .my-hand[data-hand-count='6'] .playing-card + .playing-card {
+    margin-left: -1px;
   }
 }
 

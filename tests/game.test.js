@@ -1309,6 +1309,11 @@ async function runTests() {
       (backEl.innerHTML.match(/<svg\b/g) || []).length,
       (backEl.innerHTML.match(/<\/svg>/g) || []).length
     );
+    const stylesSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'styles.css'), 'utf8');
+    assert(
+      /\.playing-card\s*\{[^}]*isolation:\s*isolate/s.test(stylesSrc),
+      'CSS .playing-card trebuie sa aiba isolation: isolate ca sa nu se intercaleze colturile pe telefon!'
+    );
   } finally {
     if (prevDocument === undefined) {
       delete global.document;
