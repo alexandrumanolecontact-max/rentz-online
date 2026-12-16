@@ -278,6 +278,12 @@ const SEEDED_COMMITS = [
     date: '2026-12-07T15:56:34+02:00',
     subject: 'Redesign playing cards with custom classic SVG pips, royal court art, and luxury backs',
   },
+  {
+    hash: 'a4c3d5eea92576a86622601d5cd63cf257f9c315',
+    shortHash: 'a4c3d5e',
+    date: '2026-12-13T20:46:53+02:00',
+    subject: 'Switch cards to classic Bicycle Poker style and fix mobile card corner interleaving bug',
+  },
 ];
 
 function formatVersionFromIndex(zeroBasedIndex) {

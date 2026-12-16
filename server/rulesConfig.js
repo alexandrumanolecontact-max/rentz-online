@@ -52,10 +52,13 @@ const SCORING = {
   WHIST_TRICK: 50,
 
   // Punctaj fix pe podium la Rentz: Locul 1 = 400, Locul 2 = 200, Locul 3 = 100, restul = 0
+  // La Rentz Minus aceleași valori se aplică cu semn negativ (-400 / -200 / -100 / 0)
   RENTZ_PLACE_POINTS: [400, 200, 100],
 
-  getRentzPlacePoints(placeIndex) {
-    return this.RENTZ_PLACE_POINTS[placeIndex] || 0;
+  getRentzPlacePoints(placeIndex, _numPlayers = 4, isNegative = false) {
+    const pts = this.RENTZ_PLACE_POINTS[placeIndex] || 0;
+    if (!pts) return 0;
+    return isNegative ? -pts : pts;
   },
 };
 
@@ -186,6 +189,18 @@ const SUBGAMES = [
   },
 ];
 
+// Sub-joc opțional extra pentru Meci Complet (nu este activat standard)
+const RENTZ_MINUS_SUBGAME = {
+  id: 'rentz_minus',
+  name: 'Rentz Minus',
+  badge: '★−',
+  type: 'negative',
+  mode: 'rentz',
+  shortDesc: 'Loc 1: -400 · Loc 2: -200 · Loc 3: -100',
+  description:
+    'Etalare pe culori de la cartea de mijloc, dar pe minus: cine scapă primul de cărți primește -400 pct, locul 2: -200 pct, locul 3: -100 pct.',
+};
+
 const TIMERS = {
   TRICK_RESOLVE_MS: 1600,
   ROUND_SUMMARY_AUTO_MS: 3000,
@@ -225,6 +240,7 @@ module.exports = {
   SCORING,
   RENTZ_RULES,
   SUBGAMES,
+  RENTZ_MINUS_SUBGAME,
   TIMERS,
   ALLOWED_TURN_SECONDS,
   ALLOWED_EMOTES,

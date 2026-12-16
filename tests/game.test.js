@@ -1322,6 +1322,132 @@ async function runTests() {
     }
   }
 
+  console.log('23. Verificare optiune extra Rentz Minus (-400/-200/-100 x1, -800/-400/-200 x2, capete, Bot AI)...');
+  const { decideBotRentzRefusal } = require('../server/botAI');
+  const rmRm = new RoomManager();
+  // 23a. Implicit (standard full) NU include Rentz Minus
+  rmRm.createRoom('rm_std', 'Ana', 's_rm_std', '', null, { isPublic: true, gamePreset: 'full' });
+  const stdRoom = rmRm.getRoomByPlayer('rm_std');
+  assert.strictEqual(stdRoom.settings.includeRentzMinus, false, 'Standard Meci Complet NU trebuie sa includa Rentz Minus implicit!');
+
+  // 23b. Pe modurile non-full (ex. short), includeRentzMinus este fortat false
+  rmRm.createRoom('rm_short', 'Radu', 's_rm_short', '', null, {
+    isPublic: false,
+    gamePreset: 'short',
+    includeRentzMinus: true,
+  });
+  assert.strictEqual(rmRm.getRoomByPlayer('rm_short').settings.includeRentzMinus, false);
+
+  // 23c. Pe Meci Complet cu includeRentzMinus=true -> 10 jocuri / jucator (40 runde in 4p)
+  rmRm.createRoom('rm_ext', 'Vlad', 's_rm_ext', '', null, {
+    isPublic: false,
+    gamePreset: 'full',
+    includeRentzMinus: true,
+  });
+  const extRoom = rmRm.getRoomByPlayer('rm_ext');
+  assert.strictEqual(extRoom.settings.includeRentzMinus, true);
+
+  const rmGame = new RentzGame(players, () => {}, () => {}, {
+    gamePreset: 'full',
+    includeRentzMinus: true,
+    allowBlind: true,
+  });
+  assert.strictEqual(rmGame.totalRounds, 40, 'In 4 jucatori cu Rentz Minus extra trebuie sa fie 40 de runde!');
+  assert.strictEqual(rmGame.subgamesList.length, 10);
+  assert(rmGame.availableSubgames['p1'].includes('rentz_minus'));
+  assert(rmGame.availableSubgames['p1'].includes('rentz'));
+
+  // Runda 1: p1 alege Rentz Minus PE VAZUTE (x1) -> simulam final cu p2 locul 1, p3 locul 2, p4 locul 3, p1 locul 4
+  rmGame.chooseBlindMode('p1', false);
+  // Setam maini fara 4+ capete ca sa intre direct in playing_rentz
+  rmGame.hands['p1'] = [{ id: 'spades_11', suit: 'spades', value: 11, label: 'J', symbol: '♠' }];
+  rmGame.hands['p2'] = [{ id: 'hearts_11', suit: 'hearts', value: 11, label: 'J', symbol: '♥' }];
+  rmGame.hands['p3'] = [{ id: 'clubs_11', suit: 'clubs', value: 11, label: 'J', symbol: '♣' }];
+  rmGame.hands['p4'] = [
+    { id: 'diamonds_11', suit: 'diamonds', value: 11, label: 'J', symbol: '♦' },
+    { id: 'diamonds_12', suit: 'diamonds', value: 12, label: 'Q', symbol: '♦' },
+  ];
+  const pickRmRes = rmGame.chooseSubgame('p1', 'rentz_minus');
+  assert.strictEqual(pickRmRes.ok, true);
+  assert.strictEqual(rmGame.phase, 'playing_rentz');
+  assert.strictEqual(rmGame.currentSubgame.id, 'rentz_minus');
+  // p1 pune J♠ (termina locul 1 -> -400), p2 pune J♥ (locul 2 -> -200), p3 pune J♣ (locul 3 -> -100), p4 ramane ultimul (0 pct!)
+  assert.strictEqual(rmGame.playCard('p1', 'spades_11').ok, true);
+  assert.strictEqual(rmGame.playCard('p2', 'hearts_11').ok, true);
+  assert.strictEqual(rmGame.playCard('p3', 'clubs_11').ok, true);
+  assert.strictEqual(rmGame.phase, 'round_summary');
+  assert.strictEqual(rmGame.scores['p1'], -400, 'Locul 1 la Rentz Minus (x1) trebuie sa scada -400 pct!');
+  assert.strictEqual(rmGame.scores['p2'], -200, 'Locul 2 la Rentz Minus (x1) trebuie sa scada -200 pct!');
+  assert.strictEqual(rmGame.scores['p3'], -100, 'Locul 3 la Rentz Minus (x1) trebuie sa scada -100 pct!');
+  assert.strictEqual(rmGame.scores['p4'], 0, 'Ultimul jucator la Rentz Minus trebuie sa primeasca 0 pct!');
+
+  // Runda 2: p2 alege Rentz Minus PE NEVAZUTE (x2) -> -800 / -400 / -200 / 0
+  rmGame.startNextRound();
+  assert.strictEqual(rmGame.chooserId, 'p2');
+  rmGame.chooseBlindMode('p2', true);
+  rmGame.hands['p2'] = [{ id: 'spades_11', suit: 'spades', value: 11, label: 'J', symbol: '♠' }];
+  rmGame.hands['p3'] = [{ id: 'hearts_11', suit: 'hearts', value: 11, label: 'J', symbol: '♥' }];
+  rmGame.hands['p4'] = [{ id: 'clubs_11', suit: 'clubs', value: 11, label: 'J', symbol: '♣' }];
+  rmGame.hands['p1'] = [
+    { id: 'diamonds_11', suit: 'diamonds', value: 11, label: 'J', symbol: '♦' },
+    { id: 'diamonds_12', suit: 'diamonds', value: 12, label: 'Q', symbol: '♦' },
+  ];
+  assert.strictEqual(rmGame.chooseSubgame('p2', 'rentz_minus').ok, true);
+  assert.strictEqual(rmGame.playCard('p2', 'spades_11').ok, true);
+  assert.strictEqual(rmGame.playCard('p3', 'hearts_11').ok, true);
+  assert.strictEqual(rmGame.playCard('p4', 'clubs_11').ok, true);
+  assert.strictEqual(rmGame.lastRoundSummary.deltas['p2'], -800, 'Locul 1 la Rentz Minus Pe Nevazute (x2) = -800!');
+  assert.strictEqual(rmGame.lastRoundSummary.deltas['p3'], -400, 'Locul 2 la Rentz Minus Pe Nevazute (x2) = -400!');
+  assert.strictEqual(rmGame.lastRoundSummary.deltas['p4'], -200, 'Locul 3 la Rentz Minus Pe Nevazute (x2) = -200!');
+  assert.strictEqual(rmGame.lastRoundSummary.deltas['p1'], 0);
+
+  // Runda 3: p3 alege Rentz Minus Pe Vazute si p4 refuza cu 4 capete -> rentz_minus (NU rentz) revine in availableSubgames[p3]!
+  rmGame.startNextRound();
+  assert.strictEqual(rmGame.chooserId, 'p3');
+  rmGame.availableSubgames['p3'] = ['rentz_minus', 'whist']; // rentz clasic deja jucat
+  rmGame.chooseBlindMode('p3', false);
+  rmGame.hands['p4'] = [
+    { id: 'spades_14', suit: 'spades', value: 14, label: 'A', symbol: '♠' },
+    { id: 'hearts_14', suit: 'hearts', value: 14, label: 'A', symbol: '♥' },
+    { id: 'clubs_7', suit: 'clubs', value: 7, label: '7', symbol: '♣' },
+    { id: 'diamonds_7', suit: 'diamonds', value: 7, label: '7', symbol: '♦' },
+    { id: 'spades_8', suit: 'spades', value: 8, label: '8', symbol: '♠' },
+    { id: 'hearts_8', suit: 'hearts', value: 8, label: '8', symbol: '♥' },
+    { id: 'clubs_8', suit: 'clubs', value: 8, label: '8', symbol: '♣' },
+    { id: 'diamonds_8', suit: 'diamonds', value: 8, label: '8', symbol: '♦' },
+  ];
+  assert.strictEqual(rmGame.chooseSubgame('p3', 'rentz_minus').ok, true);
+  assert.strictEqual(rmGame.phase, 'checking_rentz_refusal');
+  // Botul cu 4 capete blocate (0 deschideri) NU refuza in Rentz Minus (e o mana buna pt minus!)
+  assert.strictEqual(decideBotRentzRefusal(rmGame, 'p4'), false);
+  const refRm = rmGame.decideRentzRefusal(rmGame.currentTurnPlayerId, true);
+  assert.strictEqual(refRm.ok, true);
+  assert.strictEqual(rmGame.phase, 'choosing_subgame');
+  assert(rmGame.availableSubgames['p3'].includes('rentz_minus'), 'Dupa refuz Pe Vazute, rentz_minus trebuie pus inapoi in lista alegatorului!');
+  assert(!rmGame.availableSubgames['p3'].includes('rentz'), 'Nu trebuie sa introduca gresit rentz clasic cand fusese ales rentz_minus!');
+
+  // Verificam ca in Rentz Minus botul EVITA sa joace Asul cand are alta mutare valida
+  rmGame.currentSubgame = { id: 'rentz_minus', name: 'Rentz Minus', type: 'negative', mode: 'rentz' };
+  rmGame.phase = 'playing_rentz';
+  rmGame.currentTurnPlayerId = 'p1';
+  rmGame.rentzBoard = {
+    spades: { low: 11, high: 13 }, // A♠ e jucabil
+    hearts: null, // J♥ (centerRank=11) e jucabil si nu mai are alte cupe
+    clubs: null,
+    diamonds: null,
+  };
+  rmGame.hands['p1'] = [
+    { id: 'spades_14', suit: 'spades', value: 14, label: 'A', symbol: '♠' },
+    { id: 'hearts_11', suit: 'hearts', value: 11, label: 'J', symbol: '♥' },
+    { id: 'clubs_7', suit: 'clubs', value: 7, label: '7', symbol: '♣' },
+  ];
+  assert.strictEqual(
+    chooseBotRentzCard(rmGame, 'p1'),
+    'hearts_11',
+    'In Rentz Minus, botul trebuie sa evite Asul (care ii da mutare extra) si sa deschida culoarea unde nu mai are carti!'
+  );
+  rmGame.destroy();
+
   io.close();
   await new Promise((resolve) => server.close(resolve));
 

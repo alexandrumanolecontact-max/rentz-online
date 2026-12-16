@@ -92,6 +92,7 @@ function chooseBotSubgame(game, botId) {
       'queens',
       'no_tricks',
       'king_of_hearts',
+      'rentz_minus',
       'totals_minus',
     ];
     for (const pref of blindPriority) {
@@ -141,6 +142,28 @@ function evaluateSubgameForHand(subId, hand, bySuit, minRank, centerRank, midThr
           const bridgeCount = sc.filter((c) => c.value > minRank && c.value <= centerRank).length;
           if (bridgeCount === 0) score -= 55;
           else score -= 12;
+        }
+      }
+      return score;
+    }
+
+    case 'rentz_minus': {
+      // Exact opusul lui Rentz: vrem mână blocată (fără deschideri centrale, cu capete izolate) ca să terminăm ULTIMII (0 pct)!
+      let score = 30;
+      const openers = hand.filter((c) => c.value === centerRank).length;
+      const nearOpeners = hand.filter((c) => Math.abs(c.value - centerRank) === 1).length;
+      score -= openers * 72 + nearOpeners * 26 + aces * 18;
+
+      for (const s of SUITS) {
+        const sc = bySuit[s];
+        if (sc.some((c) => c.value === minRank)) {
+          const bridgeCount = sc.filter((c) => c.value > minRank && c.value <= centerRank).length;
+          if (bridgeCount === 0) score += 58;
+          else score += 14;
+        }
+        if (sc.some((c) => c.value === 14)) {
+          const highBridge = sc.filter((c) => c.value < 14 && c.value >= centerRank).length;
+          if (highBridge === 0) score += 34;
         }
       }
       return score;
@@ -254,8 +277,17 @@ function decideBotRentzRefusal(game, botId) {
 
   const openers = hand.filter((c) => c.value === centerRank).length;
   const minCapete = hand.filter((c) => c.value === minRank).length;
+  const aces = hand.filter((c) => c.value === 14).length;
 
-  // Capetele de jos (minRank) fără deschideri centrale blochează enorm mâna -> cere reshuffle!
+  // La Rentz Minus, o mână plină de capete blocate fără deschideri e excelentă (termini ultimul cu 0 pct)!
+  if (game.currentSubgame?.type === 'negative') {
+    if (openers >= 2 && aces >= 3) {
+      return true;
+    }
+    return false;
+  }
+
+  // La Rentz clasic (+): capetele de jos (minRank) fără deschideri centrale blochează enorm mâna -> cere reshuffle!
   if (minCapete >= 2 && openers <= 1) {
     return true;
   }
@@ -656,6 +688,7 @@ function chooseBotRentzCard(game, botId) {
   const playableCards = hand.filter((c) => playableIds.includes(c.id));
   const minRank = game.minRank;
   const centerRank = game.centerRank;
+  const isNegativeRentz = game.currentSubgame?.type === 'negative';
 
   const nextActive = game.getNextActiveRentzPlayer(botId);
   const nextOpponentAlmostOut = nextActive && (game.hands[nextActive.id] || []).length <= 2;
@@ -667,41 +700,79 @@ function chooseBotRentzCard(game, botId) {
     let score = 0;
     const sameSuit = hand.filter((h) => h.suit === c.suit && h.id !== c.id);
 
-    // 1. Asul oferă imediat încă o mutare (scapi de 2 cărți într-un singur rând!)
-    if (c.value === 14) {
-      score += 220;
-    }
-
-    // 2. Capătul minim îl sare pe următorul jucător (excelent mai ales când următorul mai are 1–2 cărți!)
-    if (c.value === minRank) {
-      score += nextOpponentAlmostOut ? 135 : 55;
-    }
-
-    // 3. Evaluăm deblocarea propriilor cărți vs. deblocarea cărților adversarilor!
-    if (c.value === centerRank) {
-      // Deschiderea unei culori noi: deschide culorile unde NOI avem multe cărți și blochează culorile unde nu mai avem nimic!
-      if (sameSuit.length === 0) {
-        score -= 130; // Ține cartea de mijloc în mână ca să blochezi toată culoarea adversarilor!
-      } else {
-        const hasExtreme = sameSuit.some((h) => h.value === minRank || h.value === 14);
-        score += sameSuit.length * 52 + (hasExtreme ? 40 : 0);
+    if (isNegativeRentz) {
+      // Strategia Rentz Minus: evităm să terminăm primii, ajutăm adversarii să își dea cărțile și ținem Asul blocat!
+      if (c.value === 14) {
+        score -= 230; // Asul forțează încă o mutare (scapi de 2 cărți odată — foarte periculos pe minus!)
       }
-    } else if (c.value > centerRank) {
-      const myHigher = sameSuit.filter((h) => h.value > c.value);
-      if (myHigher.length > 0) {
-        const maxDist = Math.max(...myHigher.map((h) => h.value - centerRank));
-        score += myHigher.length * 60 + maxDist * 12;
-      } else {
-        // Nu mai avem nicio carte mai sus pe această culoare -> jucarea ei ajută DOAR adversarii!
-        score -= c.value === 13 ? 145 : 85; // Nu da Regele ca să faci cadou Asul (+1 mutare) unui adversar!
+
+      if (c.value === minRank) {
+        // Nu sări peste un adversar care e pe cale să termine — vrei ca el să ia -400 înaintea ta!
+        score += nextOpponentAlmostOut ? -125 : 15;
       }
-    } else if (c.value < centerRank) {
-      const myLower = sameSuit.filter((h) => h.value < c.value);
-      if (myLower.length > 0) {
-        const maxDist = Math.max(...myLower.map((h) => centerRank - h.value));
-        score += myLower.length * 65 + maxDist * 14;
-      } else {
-        score -= 80; // Nu deschide în jos pentru adversari dacă tu nu mai ai cărți acolo!
+
+      if (c.value === centerRank) {
+        // Deschidem culorile unde NOI nu avem cărți ca să le dăm drumul adversarilor!
+        if (sameSuit.length === 0) {
+          score += 140;
+        } else {
+          const hasExtreme = sameSuit.some((h) => h.value === minRank || h.value === 14);
+          score -= sameSuit.length * 48 + (hasExtreme ? 28 : 0);
+        }
+      } else if (c.value > centerRank) {
+        const myHigher = sameSuit.filter((h) => h.value > c.value);
+        if (myHigher.length > 0) {
+          score -= myHigher.length * 56;
+        } else {
+          // Nu avem nimic mai sus: jucarea ei (mai ales K) îi împinge pe adversari să joace Asul!
+          score += c.value === 13 ? 155 : 92;
+        }
+      } else if (c.value < centerRank) {
+        const myLower = sameSuit.filter((h) => h.value < c.value);
+        if (myLower.length > 0) {
+          score -= myLower.length * 58;
+        } else {
+          score += 88;
+        }
+      }
+    } else {
+      // Strategia Rentz Clasic (+): scăpăm primii de cărți!
+      // 1. Asul oferă imediat încă o mutare (scapi de 2 cărți într-un singur rând!)
+      if (c.value === 14) {
+        score += 220;
+      }
+
+      // 2. Capătul minim îl sare pe următorul jucător (excelent mai ales când următorul mai are 1–2 cărți!)
+      if (c.value === minRank) {
+        score += nextOpponentAlmostOut ? 135 : 55;
+      }
+
+      // 3. Evaluăm deblocarea propriilor cărți vs. deblocarea cărților adversarilor!
+      if (c.value === centerRank) {
+        // Deschiderea unei culori noi: deschide culorile unde NOI avem multe cărți și blochează culorile unde nu mai avem nimic!
+        if (sameSuit.length === 0) {
+          score -= 130; // Ține cartea de mijloc în mână ca să blochezi toată culoarea adversarilor!
+        } else {
+          const hasExtreme = sameSuit.some((h) => h.value === minRank || h.value === 14);
+          score += sameSuit.length * 52 + (hasExtreme ? 40 : 0);
+        }
+      } else if (c.value > centerRank) {
+        const myHigher = sameSuit.filter((h) => h.value > c.value);
+        if (myHigher.length > 0) {
+          const maxDist = Math.max(...myHigher.map((h) => h.value - centerRank));
+          score += myHigher.length * 60 + maxDist * 12;
+        } else {
+          // Nu mai avem nicio carte mai sus pe această culoare -> jucarea ei ajută DOAR adversarii!
+          score -= c.value === 13 ? 145 : 85; // Nu da Regele ca să faci cadou Asul (+1 mutare) unui adversar!
+        }
+      } else if (c.value < centerRank) {
+        const myLower = sameSuit.filter((h) => h.value < c.value);
+        if (myLower.length > 0) {
+          const maxDist = Math.max(...myLower.map((h) => centerRank - h.value));
+          score += myLower.length * 65 + maxDist * 14;
+        } else {
+          score -= 80; // Nu deschide în jos pentru adversari dacă tu nu mai ai cărți acolo!
+        }
       }
     }
 

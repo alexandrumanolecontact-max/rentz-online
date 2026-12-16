@@ -74,6 +74,7 @@ class RoomManager {
     const rawTurn = Number(opts.turnSeconds);
     const turnSeconds = ALLOWED_TURN_SECONDS.includes(rawTurn) ? rawTurn : 30;
     const gamePreset = ALLOWED_GAME_PRESETS.includes(opts.gamePreset) ? opts.gamePreset : 'full';
+    const includeRentzMinus = gamePreset === 'full' && Boolean(opts.includeRentzMinus);
     const allowBlind =
       gamePreset === 'rentz_only'
         ? false
@@ -91,6 +92,7 @@ class RoomManager {
         turnSeconds,
         allowBlind,
         gamePreset,
+        includeRentzMinus,
         requireFullRoom,
       },
     };
@@ -528,13 +530,28 @@ class RoomManager {
         } else if (nextPreset === 'rentz_only') {
           room.settings.allowBlind = false;
         }
+        if (nextPreset !== 'full') {
+          room.settings.includeRentzMinus = false;
+        }
+        rulesChanged = true;
+      }
+    }
+    if (updates.includeRentzMinus !== undefined) {
+      const nextInclude =
+        room.settings.gamePreset === 'full' && Boolean(updates.includeRentzMinus);
+      if (Boolean(room.settings.includeRentzMinus) !== nextInclude) {
+        room.settings.includeRentzMinus = nextInclude;
         rulesChanged = true;
       }
     }
     if (room.settings.gamePreset === 'totals_blind') {
       room.settings.allowBlind = true;
+      room.settings.includeRentzMinus = false;
     } else if (room.settings.gamePreset === 'rentz_only') {
       room.settings.allowBlind = false;
+      room.settings.includeRentzMinus = false;
+    } else if (room.settings.gamePreset !== 'full') {
+      room.settings.includeRentzMinus = false;
     }
 
     if (rulesChanged) {
@@ -838,9 +855,10 @@ class RoomManager {
       else privateRoomsCount += 1;
 
       const game = room.game;
-      const subObj = game?.currentSubgame
-        ? SUBGAMES.find((s) => s.id === game.currentSubgame)
-        : null;
+      const subObj =
+        typeof game?.currentSubgame === 'string'
+          ? SUBGAMES.find((s) => s.id === game.currentSubgame)
+          : game?.currentSubgame || null;
 
       const players = room.players.map((p) => {
         const isBot = Boolean(p.isBot);
@@ -878,6 +896,7 @@ class RoomManager {
           turnSeconds: 30,
           allowBlind: true,
           gamePreset: 'full',
+          includeRentzMinus: false,
           requireFullRoom: false,
           ...(room.settings || {}),
         },
@@ -885,7 +904,7 @@ class RoomManager {
         totalRounds: game?.totalRounds || null,
         phase: game?.phase || null,
         subgameName: subObj?.name || null,
-        isBlindRound: Boolean(game?.isBlindRound),
+        isBlindRound: Boolean(game?.isBlind),
         players,
       });
     }
@@ -930,6 +949,7 @@ class RoomManager {
         turnSeconds: 30,
         allowBlind: true,
         gamePreset: 'full',
+        includeRentzMinus: false,
         requireFullRoom: false,
         ...(room.settings || {}),
       },

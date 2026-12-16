@@ -1285,6 +1285,8 @@ body[data-table-theme='noir'] .playing-card.card-back {
 
 .subgame-picker {
   width: min(760px, 98%);
+  max-height: 100%;
+  overflow-y: auto;
   background: rgba(9, 23, 18, 0.9);
   border: 1px solid var(--border-gold);
   border-radius: 16px;

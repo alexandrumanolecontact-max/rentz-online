@@ -6,6 +6,7 @@ const {
   SCORING,
   RENTZ_RULES,
   SUBGAMES,
+  RENTZ_MINUS_SUBGAME,
   TIMERS,
   ALLOWED_TURN_SECONDS,
   ALLOWED_GAME_PRESETS,
@@ -50,6 +51,7 @@ class RentzGame {
       : 'full';
     this.isRentzOnly = this.gamePreset === 'rentz_only';
     this.forceAllBlind = this.gamePreset === 'totals_blind';
+    this.includeRentzMinus = this.gamePreset === 'full' && Boolean(options?.includeRentzMinus);
     this.allowBlind = this.isRentzOnly
       ? false
       : this.forceAllBlind
@@ -62,6 +64,8 @@ class RentzGame {
         ? SUBGAMES.filter((s) => TOTALS_BLIND_PRESET_SUBGAME_IDS.includes(s.id))
         : this.gamePreset === 'short'
         ? SUBGAMES.filter((s) => SHORT_PRESET_SUBGAME_IDS.includes(s.id))
+        : this.includeRentzMinus
+        ? [...SUBGAMES, RENTZ_MINUS_SUBGAME]
         : SUBGAMES;
 
     this.minRank = RENTZ_RULES.getMinRank(this.numPlayers);
@@ -724,11 +728,11 @@ class RentzGame {
       const capeteCandidates = this.getOrderedCapeteCandidates();
       if (capeteCandidates.length > 0) {
         this.rentzRefusalCandidates = capeteCandidates;
-        this.enterRentzRefusalPhase(`${chooser.nickname} a ales Rentz${blindTag}. `);
+        this.enterRentzRefusalPhase(`${chooser.nickname} a ales ${subgame.name}${blindTag}. `);
       } else {
         const centerLabel = RANK_LABELS[this.centerRank];
         this.startRentzPlayPhase(
-          `${chooser.nickname} a ales Rentz${blindTag}! Fiecare culoare se deschide cu ${centerLabel}.`
+          `${chooser.nickname} a ales ${subgame.name}${blindTag}! Fiecare culoare se deschide cu ${centerLabel}.`
         );
       }
     } else {
@@ -855,6 +859,8 @@ class RentzGame {
     const chooser = this.getPlayerById(this.chooserId);
     const centerLabel = RANK_LABELS[this.centerRank];
     const blindTag = this.isBlind ? ' PE NEVĂZUTE (×2)' : '';
+    const activeRentzId = this.currentSubgame?.id || 'rentz';
+    const activeRentzName = this.currentSubgame?.name || 'Rentz';
 
     // Dacă jucătorul alege să CONTINUE cu cărțile actuale
     if (!refuse) {
@@ -864,7 +870,7 @@ class RentzGame {
         return { ok: true };
       }
       this.startRentzPlayPhase(
-        `${player.nickname} a ales să continue! Începe Rentz${blindTag} — fiecare culoare se deschide cu ${centerLabel}.`
+        `${player.nickname} a ales să continue! Începe ${activeRentzName}${blindTag} — fiecare culoare se deschide cu ${centerLabel}.`
       );
       return { ok: true };
     }
@@ -876,7 +882,7 @@ class RentzGame {
 
     const capLabel = `${this.minCapeteForRefusal}+ capete`;
 
-    // CAZUL 1: Se juca PE NEVĂZUTE (×2) -> rămâne tot Rentz Pe Nevăzute, doar reshuffle (cu verificare din nou pt pragul de capete!)
+    // CAZUL 1: Se juca PE NEVĂZUTE (×2) -> rămâne tot Rentz / Rentz Minus Pe Nevăzute, doar reshuffle (cu verificare din nou pt pragul de capete!)
     if (this.isBlind) {
       const nextCandidates = this.getOrderedCapeteCandidates();
       if (nextCandidates.length > 0) {
@@ -888,7 +894,7 @@ class RentzGame {
       }
 
       this.startRentzPlayPhase(
-        `🔄 ${player.nickname} a cerut reshuffle (${capLabel})! Cărți noi — se joacă tot Rentz PE NEVĂZUTE (×2), deschidere cu ${centerLabel}!`
+        `🔄 ${player.nickname} a cerut reshuffle (${capLabel})! Cărți noi — se joacă tot ${activeRentzName} PE NEVĂZUTE (×2), deschidere cu ${centerLabel}!`
       );
       return { ok: true };
     }
@@ -910,12 +916,12 @@ class RentzGame {
       return { ok: true };
     }
 
-    // CAZUL 2: Se juca PE VĂZUTE (×1) -> reshuffle + alegătorul poate schimba jocul (inclusiv să aleagă iar Rentz dacă dorește)
-    if (!this.availableSubgames[this.chooserId].includes('rentz')) {
-      this.availableSubgames[this.chooserId].push('rentz');
+    // CAZUL 2: Se juca PE VĂZUTE (×1) -> reshuffle + alegătorul poate schimba jocul (inclusiv să aleagă iar același Rentz dacă dorește)
+    if (!this.availableSubgames[this.chooserId].includes(activeRentzId)) {
+      this.availableSubgames[this.chooserId].push(activeRentzId);
     }
 
-    // Dacă Rentz era chiar ultimul joc rămas al alegătorului, rămâne tot Rentz pe puncte normale (×1) după reshuffle
+    // Dacă acesta era chiar ultimul joc rămas al alegătorului, rămâne tot același joc pe puncte normale (×1) după reshuffle
     if (this.availableSubgames[this.chooserId].length === 1) {
       this.availableSubgames[this.chooserId] = [];
       const nextCandidates = this.getOrderedCapeteCandidates();
@@ -927,7 +933,7 @@ class RentzGame {
         return { ok: true };
       }
       this.startRentzPlayPhase(
-        `🔄 ${player.nickname} a cerut reshuffle (${capLabel})! Cărți noi — ultimul joc rămas este Rentz (punctaj normal ×1)!`
+        `🔄 ${player.nickname} a cerut reshuffle (${capLabel})! Cărți noi — ultimul joc rămas este ${activeRentzName} (punctaj normal ×1)!`
       );
       return { ok: true };
     }
@@ -937,7 +943,7 @@ class RentzGame {
     this.scoreMultiplier = 1;
     this.phase = 'choosing_subgame';
     this.currentTurnPlayerId = this.chooserId;
-    this.statusBanner = `🔄 ${player.nickname} a refuzat Rentz (${capLabel})! Cărțile au fost reîmpărțite — ${chooser.nickname} poate alege din nou jocul (Pe Văzute ×1).`;
+    this.statusBanner = `🔄 ${player.nickname} a refuzat ${activeRentzName} (${capLabel})! Cărțile au fost reîmpărțite — ${chooser.nickname} poate alege din nou jocul (Pe Văzute ×1).`;
     this.armSelectionTimer();
     return { ok: true };
   }
@@ -1298,11 +1304,12 @@ class RentzGame {
       if (activePlayers.length === 1) {
         this.rentzFinishOrder.push(activePlayers[0].id);
       }
+      const isNegativeRentz = this.currentSubgame?.type === 'negative';
       const deltas = {};
       this.rentzFinishOrder.forEach((pid, placeIdx) => {
-        deltas[pid] = SCORING.getRentzPlacePoints(placeIdx, this.numPlayers);
+        deltas[pid] = SCORING.getRentzPlacePoints(placeIdx, this.numPlayers, isNegativeRentz);
       });
-      this.finishRound(deltas, 'Sub-jocul Rentz s-a încheiat!');
+      this.finishRound(deltas, `Sub-jocul ${this.currentSubgame?.name || 'Rentz'} s-a încheiat!`);
       return { ok: true };
     }
 
