@@ -284,6 +284,12 @@ const SEEDED_COMMITS = [
     date: '2026-12-13T20:46:53+02:00',
     subject: 'Switch cards to classic Bicycle Poker style and fix mobile card corner interleaving bug',
   },
+  {
+    hash: '8e8dc132bedf567801a7528676a3ca83ea0e22b7',
+    shortHash: '8e8dc13',
+    date: '2026-12-16T21:21:19+02:00',
+    subject: 'Add optional extra Rentz Minus subgame (-400/-200/-100) for full matches',
+  },
 ];
 
 function formatVersionFromIndex(zeroBasedIndex) {

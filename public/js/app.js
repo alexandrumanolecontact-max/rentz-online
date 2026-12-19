@@ -1153,8 +1153,8 @@ function buildRoomRulesChipsHtml(settings = {}, minPlayers = 3, maxPlayers = 6) 
     return `
       <span class="room-rule-chip accent">${escapeHtml(playersLabel)}</span>
       <span class="room-rule-chip">${turnIcon} ${turnSec}s / mutare</span>
-      <span class="room-rule-chip accent">★ Doar Rentz (2× / jucător)</span>
-      <span class="room-rule-chip">🏆 Clasic 400 / 200 / 100</span>
+      <span class="room-rule-chip accent">★ Doar Rentz (2× Plus + 2× Minus)</span>
+      <span class="room-rule-chip">🏆 Clasic ±400 / ±200 / ±100</span>
     `;
   }
 
@@ -1942,10 +1942,10 @@ function syncSubgameAnnouncement(room, g) {
   const chooser = g.players.find((p) => p.id === g.chooserId);
   const isRentzOnly = g.gamePreset === 'rentz_only';
   const isLastOfPlayer = chooser && (chooser.availableSubgames?.length || 0) === 0;
-  const kickerText = isRentzOnly
-    ? `Runda ${g.roundNumber} / ${g.totalRounds} · ${chooser?.nickname || 'Jucător'} deschide`
-    : isLastOfPlayer
+  const kickerText = isLastOfPlayer
     ? `Runda ${g.roundNumber} · Ultimul joc — ${chooser.nickname}`
+    : isRentzOnly
+    ? `Runda ${g.roundNumber} / ${g.totalRounds} · ${chooser?.nickname || 'Jucător'} a ales`
     : `Runda ${g.roundNumber} · ${chooser?.nickname || 'Jucător'} a ales`;
   const scaledDesc = scaleSubgameDesc(sub.shortDesc || '', g.scoreMultiplier || 1);
   const toneClass = sub.type === 'negative' ? 'is-neg' : 'is-pos';
@@ -2061,26 +2061,37 @@ function renderTableCenter(g, me) {
     if (g.chooserId === myId && me) {
       const box = document.createElement('div');
       box.className = 'subgame-picker';
+      const isRentzOnly = g.gamePreset === 'rentz_only';
       const pickerHeading = g.isBlind
         ? `🔥 PE NEVĂZUTE (Punctaj Dublu ×2) — Alege sub-jocul:${centerTimerHtml}`
+        : isRentzOnly
+        ? `★ Doar Rentz (×1) — Alege între Rentz (+) și Rentz Minus (−):${centerTimerHtml}`
         : `Privește-ți cărțile de jos și alege sub-jocul rundei (×1):${centerTimerHtml}`;
       box.innerHTML = `<div class="picker-title">${pickerHeading}</div>`;
       const grid = document.createElement('div');
       grid.className = `subgame-grid${g.subgamesCatalog.length === 2 ? ' cols-2' : ''}`;
 
       for (const sub of g.subgamesCatalog) {
-        const available = me.availableSubgames.includes(sub.id);
+        const remainingCount = me.availableSubgames.filter((id) => id === sub.id).length;
+        const available = remainingCount > 0;
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `subgame-btn ${sub.type}`;
         btn.disabled = !available;
         const descText = available
           ? scaleSubgameDesc(sub.shortDesc, g.scoreMultiplier || 1)
+          : isRentzOnly
+          ? 'Jucat deja de 2×'
           : 'Deja ales de tine';
+        const badgeText = available
+          ? isRentzOnly
+            ? `${sub.badge} ×${remainingCount}`
+            : sub.badge
+          : '✓';
         btn.innerHTML = `
           <div class="subgame-btn-top">
             <span>${escapeHtml(sub.name)}</span>
-            <span class="subgame-badge">${available ? escapeHtml(sub.badge) : '✓'}</span>
+            <span class="subgame-badge">${escapeHtml(badgeText)}</span>
           </div>
           <div class="subgame-desc">${escapeHtml(descText)}</div>
         `;
@@ -2098,13 +2109,23 @@ function renderTableCenter(g, me) {
       tableCenter.appendChild(box);
     } else {
       const chooser = g.players.find((p) => p.id === g.chooserId);
+      const isRentzOnly = g.gamePreset === 'rentz_only';
       const box = document.createElement('div');
       box.className = 'waiting-chooser-box';
       const remainingNames = g.subgamesCatalog
-        .filter((s) => chooser?.availableSubgames.includes(s.id))
-        .map((s) => `<span class="mini-chip">${escapeHtml(s.badge)} ${escapeHtml(s.name)}</span>`)
+        .map((s) => {
+          const cnt = (chooser?.availableSubgames || []).filter((id) => id === s.id).length;
+          if (cnt === 0) return '';
+          const suffix = isRentzOnly ? ` ×${cnt}` : '';
+          return `<span class="mini-chip">${escapeHtml(s.badge)} ${escapeHtml(s.name)}${suffix}</span>`;
+        })
+        .filter(Boolean)
         .join('');
-      const modeTag = g.isBlind ? '🔥 PE NEVĂZUTE (×2)' : 'Pe Văzute (×1)';
+      const modeTag = g.isBlind
+        ? '🔥 PE NEVĂZUTE (×2)'
+        : isRentzOnly
+        ? 'Mod Clasic ×1'
+        : 'Pe Văzute (×1)';
       box.innerHTML = `
         <h3>${escapeHtml(chooser?.nickname || 'Jucătorul')} alege sub-jocul (${modeTag})...</h3>
         <p class="subgame-desc">Sub-jocuri disponibile pentru ${escapeHtml(
@@ -2124,8 +2145,22 @@ function renderTableCenter(g, me) {
       const chooser = g.players.find((p) => p.id === g.chooserId);
       const isRentzOnly = g.gamePreset === 'rentz_only';
       const rentzName = g.currentSubgame?.name || 'Rentz';
+      const rentzOnlyCanSwitch =
+        isRentzOnly &&
+        new Set([...(chooser?.availableSubgames || []), g.currentSubgame?.id].filter(Boolean))
+          .size > 1;
       const explainHtml = isRentzOnly
-        ? `Se joacă <strong>Rentz clasic (400 / 200 / 100 pct)</strong>. Dacă alegi să refuzi, se va da <strong>reshuffle la cărți</strong> și se joacă tot Rentz.`
+        ? rentzOnlyCanSwitch
+          ? `Se joacă <strong>${escapeHtml(
+              rentzName
+            )} (punctaj clasic ×1)</strong>. Dacă alegi să refuzi, se dă <strong>reshuffle la cărți</strong> și ${escapeHtml(
+              chooser?.nickname || 'alegătorul'
+            )} va putea alege din nou între Rentz (+) și Rentz Minus (−).`
+          : `Se joacă <strong>${escapeHtml(
+              rentzName
+            )} (punctaj clasic ×1)</strong>. Dacă alegi să refuzi, se va da <strong>reshuffle la cărți</strong> și se joacă tot ${escapeHtml(
+              rentzName
+            )}.`
         : g.isBlind
         ? `Se joacă <strong>${escapeHtml(
             rentzName
@@ -2139,12 +2174,16 @@ function renderTableCenter(g, me) {
           )} va putea alege din nou jocul (tot Pe Văzute).`;
 
       const refuseTitle = isRentzOnly
-        ? '🔄 Nu continua (Reshuffle Rentz)'
+        ? rentzOnlyCanSwitch
+          ? '🔄 Nu juca (Reshuffle & Realegere)'
+          : `🔄 Nu continua (Reshuffle ${escapeHtml(rentzName)})`
         : g.isBlind
         ? `🔄 Nu continua (Reshuffle ${escapeHtml(rentzName)} ×2)`
         : '🔄 Nu juca (Reshuffle & Schimbare Joc)';
       const refuseDesc = isRentzOnly
-        ? 'Se reîmpart cărțile pentru toți și se joacă din nou Rentz (400 / 200 / 100).'
+        ? rentzOnlyCanSwitch
+          ? 'Se reîmpart cărțile, iar alegătorul alege din nou între Rentz (+) și Rentz Minus (−).'
+          : `Se reîmpart cărțile pentru toți și se joacă din nou ${escapeHtml(rentzName)} (±400 / ±200 / ±100).`
         : g.isBlind
         ? `Se reîmpart cărțile pentru toți și rămâne tot ${escapeHtml(rentzName)} la dublu.`
         : 'Se reîmpart cărțile, iar alegătorul poate păstra sau schimba jocul.';
@@ -2645,9 +2684,16 @@ function renderScoresModal(g) {
       const p = g.players.find((pl) => pl.id === s.id);
       const remChips =
         g.gamePreset === 'rentz_only'
-          ? (p?.availableSubgames?.length || 0) > 0
-            ? `<span class="mini-chip">★ ×${p.availableSubgames.length}</span>`
-            : ''
+          ? (() => {
+              const av = p?.availableSubgames || [];
+              const plusLeft = av.filter((id) => id === 'rentz').length;
+              const minusLeft = av.filter((id) => id === 'rentz_minus').length;
+              const chips = [];
+              if (plusLeft > 0) chips.push(`<span class="mini-chip good-chip">★ ×${plusLeft}</span>`);
+              if (minusLeft > 0)
+                chips.push(`<span class="mini-chip danger-chip">★− ×${minusLeft}</span>`);
+              return chips.join(' ');
+            })()
           : g.subgamesCatalog
               .filter((sub) => p?.availableSubgames.includes(sub.id))
               .map((sub) => `<span class="mini-chip">${escapeHtml(sub.badge)}</span>`)

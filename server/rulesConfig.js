@@ -225,7 +225,8 @@ const SHORT_PRESET_SUBGAME_IDS = [
 
 const TOTALS_BLIND_PRESET_SUBGAME_IDS = ['totals_minus', 'totals_plus'];
 
-const RENTZ_ONLY_ROUNDS_PER_PLAYER = 2;
+const RENTZ_ONLY_ROUNDS_PER_PLAYER = 2; // 2× Rentz (+) + 2× Rentz Minus (−) = 4 jocuri / jucător
+const RENTZ_ONLY_PRESET_SUBGAME_IDS = ['rentz', 'rentz', 'rentz_minus', 'rentz_minus'];
 
 const ALLOWED_GAME_PRESETS = ['full', 'short', 'totals_blind', 'rentz_only'];
 
@@ -247,5 +248,6 @@ module.exports = {
   SHORT_PRESET_SUBGAME_IDS,
   TOTALS_BLIND_PRESET_SUBGAME_IDS,
   RENTZ_ONLY_ROUNDS_PER_PLAYER,
+  RENTZ_ONLY_PRESET_SUBGAME_IDS,
   ALLOWED_GAME_PRESETS,
 };
